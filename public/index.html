@@ -32,6 +32,15 @@
     <p id="error" class="notice error" role="alert" hidden></p>
     <div id="dashboard" hidden>
       <p id="demo" class="notice" hidden><strong>Synthetic demo.</strong> Local files and installations are excluded.</p>
+      <section id="onboarding" class="panel onboarding" aria-labelledby="onboarding-heading" hidden>
+        <h2 id="onboarding-heading">Connect your local records</h2>
+        <ol>
+          <li>Run a session in Codex CLI, Claude Code, or Hermes Agent.</li>
+          <li>Start this monitor on the same system or inside the same WSL environment.</li>
+          <li>Refresh data and check Agent sources to see what was found.</li>
+        </ol>
+        <a href="/settings">Enter quota and subscription details manually</a>
+      </section>
       <section class="filters" aria-label="Usage filters">
         <label>Agent <select id="filter-agent"><option value="">All agents</option></select></label>
         <label>Model <select id="filter-model"><option value="">All models</option></select></label>
@@ -76,6 +85,21 @@
         <div class="panel-heading"><h2 id="sources-heading">Agent sources</h2></div>
         <ul id="sources" class="sources"></ul>
       </section>
+      <div class="overview-grid insights">
+        <section class="panel comparison-panel" aria-labelledby="comparison-heading">
+          <div class="panel-heading">
+            <div><h2 id="comparison-heading">Usage comparison</h2><p>Recorded tokens in the selected filters</p></div>
+            <label for="comparison-type" class="visually-hidden">Group comparison by</label>
+            <select id="comparison-type"><option value="agent">Agent</option><option value="model">Model</option><option value="project">Project</option></select>
+          </div>
+          <ul id="comparison" class="comparison-list"></ul>
+          <p class="panel-note">Token counts describe recorded activity. Subscription cost is separate.</p>
+        </section>
+        <section class="panel advice-panel" aria-labelledby="advice-heading">
+          <div class="panel-heading"><div><h2 id="advice-heading">Recommendations</h2><p>Based on local rules and available evidence</p></div></div>
+          <ul id="advice" class="advice-list"></ul>
+        </section>
+      </div>
       <section class="panel sessions-panel" aria-labelledby="sessions-heading">
         <div class="panel-heading"><div><h2 id="sessions-heading">Session history</h2><p>Newest starts first · dates shown in UTC</p></div></div>
         <p id="empty-sessions" class="empty" hidden></p>

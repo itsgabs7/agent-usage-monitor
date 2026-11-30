@@ -19,6 +19,20 @@
     <div class="intro"><div><h1>Provider settings</h1><p>Manage subscription details and quota values for each provider.</p></div></div>
     <p id="demo" class="notice" hidden><strong>Synthetic demo.</strong> Changes disappear when the demo server stops.</p>
     <p id="settings-error" class="notice error" role="alert" hidden></p>
+    <form id="preferences-form" class="settings-form" hidden>
+      <fieldset class="panel settings-section">
+        <legend>Dashboard preferences</legend>
+        <div class="field-grid">
+          <label>Language <select name="language"><option value="en">English</option><option value="pt-BR">Português (Brasil)</option></select></label>
+          <label>Automatic refresh
+            <select name="refreshSeconds"><option value="0">Off</option><option value="30">Every 30 seconds</option><option value="60">Every minute</option><option value="300">Every 5 minutes</option></select>
+          </label>
+          <button id="save-preferences" class="primary" type="submit">Save preferences</button>
+        </div>
+        <p class="settings-note">Automatic refresh runs while the dashboard is visible.</p>
+        <p class="form-status" id="preferences-status" role="status"></p>
+      </fieldset>
+    </form>
     <form id="settings-form" class="settings-form" hidden>
       <div class="settings-toolbar">
         <label>Provider <select id="provider" name="provider"></select></label>
@@ -31,6 +45,8 @@
           <label>Plan name <input name="plan" maxlength="64" placeholder="Optional"></label>
           <label>Billing cycle <select name="cycle"><option value="">Unspecified</option><option value="monthly">Monthly</option><option value="annual">Annual</option><option value="usage-based">Usage-based</option><option value="other">Other</option></select></label>
           <label>Next subscription renewal <input name="renewsAt" type="datetime-local" step="1"></label>
+          <label>Monthly subscription cost <input name="monthlyCost" type="number" min="0" step="any" placeholder="Optional"></label>
+          <label>Currency (ISO code) <input name="currency" maxlength="3" placeholder="e.g. BRL"></label>
         </div>
       </fieldset>
       <p class="settings-note">Dates use this device’s time zone. A saved quota window overrides the recorded window for that provider. Leave its values blank to use recorded data when available.</p>
@@ -48,6 +64,7 @@
         <label>Remaining <input data-field="remaining" type="number" min="0" step="any" placeholder="Optional"></label>
         <label>Next reset <input data-field="resetsAt" type="datetime-local" step="1"></label>
         <label>Reset credits <input data-field="resetCredits" type="number" min="0" step="1" placeholder="Optional"></label>
+        <label>Reset credits expire <input data-field="resetExpiresAt" type="datetime-local" step="1"></label>
       </div>
     </fieldset>
   </template>

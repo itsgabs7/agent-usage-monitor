@@ -1,4 +1,5 @@
 import { providers, windows } from './providers.js';
+import { captureTranslations, setLanguage, t } from './i18n.js';
 
 const form = document.getElementById('settings-form');
 const selector = document.getElementById('provider');
@@ -6,6 +7,8 @@ const save = document.getElementById('save');
 const status = document.getElementById('settings-status');
 const error = document.getElementById('settings-error');
 const windowFields = new Map();
+const preferencesForm = document.getElementById('preferences-form');
+const preferencesStatus = document.getElementById('preferences-status');
 const queryProvider = new URLSearchParams(location.search).get('provider');
 let settings;
 let current;
@@ -29,10 +32,12 @@ function loadForm(value) {
   form.elements.plan.value = value?.plan ?? '';
   form.elements.cycle.value = value?.cycle ?? '';
   form.elements.renewsAt.value = localDate(value?.renewsAt);
+  form.elements.monthlyCost.value = value?.monthlyCost ?? '';
+  form.elements.currency.value = value?.currency ?? '';
   for (const [name, fields] of windowFields) {
     const window = value?.[name];
     for (const [key, field] of Object.entries(fields)) {
-      field.value = key === 'resetsAt' ? localDate(window?.[key])
+      field.value = ['resetsAt', 'resetExpiresAt'].includes(key) ? localDate(window?.[key])
         : window?.[key] ?? ({ unit: 'percent', origin: 'manual' }[key] ?? '');
     }
   }
@@ -43,6 +48,8 @@ function readForm() {
     plan: form.elements.plan.value.trim() || null,
     cycle: form.elements.cycle.value || null,
     renewsAt: isoDate(form.elements.renewsAt.value),
+    monthlyCost: numeric(form.elements.monthlyCost),
+    currency: form.elements.currency.value.trim().toUpperCase() || null,
   };
   for (const [name, fields] of windowFields) {
     provider[name] = {
@@ -52,13 +59,14 @@ function readForm() {
       remaining: numeric(fields.remaining),
       resetsAt: isoDate(fields.resetsAt.value),
       resetCredits: numeric(fields.resetCredits),
+      resetExpiresAt: isoDate(fields.resetExpiresAt.value),
     };
   }
   return provider;
 }
 
 function showError(message) {
-  error.textContent = message;
+  error.textContent = t(message);
   error.hidden = false;
 }
 
@@ -74,13 +82,40 @@ for (const [id, name] of Object.entries(windows)) {
 selector.addEventListener('change', () => {
   current = selector.value;
   loadForm(draft.get(current) ?? settings.providers[current]);
-  status.textContent = draft.has(current) ? 'Unsaved changes' : '';
+  status.textContent = draft.has(current) ? t('Unsaved changes') : '';
   error.hidden = true;
 });
 form.addEventListener('input', event => {
   if (event.target === selector) return;
   draft.set(current, readForm());
-  status.textContent = 'Unsaved changes';
+  status.textContent = t('Unsaved changes');
+});
+
+async function saveDocument(path, payload) {
+  const response = await fetch(path, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+  if (!response.ok) throw new Error(await response.text());
+  return response.json();
+}
+
+preferencesForm.addEventListener('submit', async event => {
+  event.preventDefault();
+  const controls = preferencesForm.querySelector('fieldset');
+  const preferences = { language: preferencesForm.elements.language.value,
+    refreshSeconds: Number(preferencesForm.elements.refreshSeconds.value) };
+  controls.disabled = true;
+  error.hidden = true;
+  preferencesStatus.textContent = t('Saving…');
+  try {
+    settings = await saveDocument('/api/settings/preferences', { revision: settings.revision, preferences });
+    setLanguage(settings.preferences.language);
+    status.textContent = draft.has(current) ? t('Unsaved changes') : '';
+    preferencesStatus.textContent = t('Preferences saved');
+  } catch (failure) {
+    preferencesStatus.textContent = t('Changes are unsaved');
+    showError(failure.message || 'Settings could not be saved.');
+  } finally {
+    controls.disabled = false;
+  }
 });
 
 form.addEventListener('submit', async event => {
@@ -92,18 +127,14 @@ form.addEventListener('submit', async event => {
   const controls = [...form.querySelectorAll('fieldset')];
   controls.forEach(fieldset => { fieldset.disabled = true; });
   error.hidden = true;
-  status.textContent = 'Saving…';
+  status.textContent = t('Saving…');
   try {
-    const response = await fetch('/api/settings/' + provider, {
-      method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
-    });
-    if (!response.ok) throw new Error(await response.text());
-    settings = await response.json();
+    settings = await saveDocument('/api/settings/' + provider, payload);
     draft.delete(provider);
     loadForm(settings.providers[provider]);
-    status.textContent = 'Settings saved';
+    status.textContent = t('Settings saved');
   } catch (failure) {
-    status.textContent = 'Changes are unsaved';
+    status.textContent = t('Changes are unsaved');
     showError(failure.message || 'Settings could not be saved.');
   } finally {
     save.disabled = false;
@@ -112,15 +143,21 @@ form.addEventListener('submit', async event => {
   }
 });
 
+captureTranslations();
 try {
   const response = await fetch('/api/settings');
   if (!response.ok) throw new Error(await response.text());
   settings = await response.json();
+  const preferences = settings.preferences;
+  preferencesForm.elements.language.value = preferences?.language ?? 'en';
+  preferencesForm.elements.refreshSeconds.value = preferences?.refreshSeconds ?? 0;
+  setLanguage(preferences?.language);
   current = Object.hasOwn(providers, queryProvider) ? queryProvider : 'codex';
   selector.value = current;
   loadForm(settings.providers[current]);
   document.getElementById('demo').hidden = settings.mode !== 'demo';
   form.hidden = false;
+  preferencesForm.hidden = false;
 } catch (failure) {
   showError(failure.message || 'Settings could not be loaded.');
 }
