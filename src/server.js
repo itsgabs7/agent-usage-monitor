@@ -3,16 +3,39 @@ import { readFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 import { collectDashboard } from './monitor.js';
 import { demoDashboard } from './demo.js';
+import { createSettingsStore, providers, SettingsError } from './settings.js';
 
 const host = '127.0.0.1';
 const assets = new Map([
   ['/', ['index.html', 'text/html; charset=utf-8']],
   ['/dashboard.js', ['dashboard.js', 'text/javascript; charset=utf-8']],
+  ['/settings', ['settings.html', 'text/html; charset=utf-8']],
+  ['/settings.js', ['settings.js', 'text/javascript; charset=utf-8']],
+  ['/providers.js', ['providers.js', 'text/javascript; charset=utf-8']],
   ['/style.css', ['style.css', 'text/css; charset=utf-8']],
   ['/favicon.svg', ['favicon.svg', 'image/svg+xml']],
 ]);
 
-export function createMonitorServer({ demo = false, collect = collectDashboard } = {}) {
+async function settingsBody(request) {
+  if (!/^application\/json(?:;|$)/i.test(request.headers['content-type'] ?? '')) {
+    throw new SettingsError('Use application/json.', 415);
+  }
+  const chunks = [];
+  let length = 0;
+  for await (const chunk of request.iterator({ destroyOnReturn: false })) {
+    length += chunk.length;
+    if (length > 16_384) throw new SettingsError('Settings request is too large.', 413);
+    chunks.push(chunk);
+  }
+  try {
+    return JSON.parse(Buffer.concat(chunks).toString('utf8'));
+  } catch {
+    throw new SettingsError('Invalid settings JSON.');
+  }
+}
+
+export function createMonitorServer({ demo = false, collect = collectDashboard, settingsHome } = {}) {
+  const settings = createSettingsStore({ demo, home: settingsHome });
   let pending;
   const server = createServer(async (request, response) => {
     response.setHeader('Cache-Control', 'no-store');
@@ -35,21 +58,36 @@ export function createMonitorServer({ demo = false, collect = collectDashboard }
       return send(403, 'Access is restricted to the local dashboard.');
     }
 
-    if (request.method !== 'GET') {
-      response.setHeader('Allow', 'GET');
+    const path = request.url.split('?', 1)[0];
+    const settingsId = providers.find(id => path === '/api/settings/' + id);
+    const updateSettings = request.method === 'PUT' && settingsId;
+    if (request.method !== 'GET' && !updateSettings) {
+      response.setHeader('Allow', settingsId ? 'PUT' : 'GET');
       return send(405, 'Method not allowed.');
     }
 
     try {
-      if (request.url === '/api/dashboard') {
+      if (updateSettings) {
+        const updated = await settings.update(settingsId, await settingsBody(request));
+        return send(200, JSON.stringify(updated), 'application/json; charset=utf-8');
+      }
+      if (path === '/api/settings') {
+        const data = await settings.read();
+        return send(200, JSON.stringify({ ...data, mode: demo ? 'demo' : 'local' }), 'application/json; charset=utf-8');
+      }
+      if (path === '/api/dashboard') {
         pending ??= Promise.resolve().then(() => demo ? demoDashboard() : collect()).finally(() => { pending = undefined; });
         return send(200, JSON.stringify(await pending), 'application/json; charset=utf-8');
       }
-      const asset = assets.get(request.url);
+      const asset = assets.get(path);
       if (!asset) return send(404, 'Not found.');
       const [name, type] = asset;
       return send(200, await readFile(new URL('../public/' + name, import.meta.url)), type);
-    } catch {
+    } catch (error) {
+      if (error instanceof SettingsError) {
+        request.resume();
+        return send(error.status, error.message);
+      }
       return send(500, 'Unable to load data. Try refreshing.');
     }
   });

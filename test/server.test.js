@@ -80,3 +80,25 @@ test('omits internal error details and permits a retry', async t => {
   fail = false;
   assert.equal((await fetch(base + '/api/dashboard')).status, 200);
 });
+
+test('serves provider settings and validates same-origin JSON writes', async t => {
+  const base = await listen(t, { demo: true });
+  const page = await fetch(base + '/settings?provider=claude');
+  assert.equal(page.status, 200);
+  assert.match(await page.text(), /Provider settings/);
+  const api = base + '/api/settings';
+  const initial = await fetch(api);
+  assert.equal(initial.headers.get('cache-control'), 'no-store');
+  assert.equal((await initial.json()).mode, 'demo');
+  const payload = { revision: 0, provider: { plan: 'Synthetic Plan' } };
+  const put = (headers, body = JSON.stringify(payload)) => fetch(api + '/hermes', { method: 'PUT', headers, body });
+  assert.equal((await put({ Origin: 'http://foreign.invalid', 'Content-Type': 'application/json' })).status, 403);
+  assert.equal((await put({ 'Content-Type': 'text/plain' })).status, 415);
+  assert.equal((await put({ 'Content-Type': 'application/json' }, 'x'.repeat(16_385))).status, 413);
+  assert.equal((await put({ 'Content-Type': 'application/json' }, '{')).status, 400);
+  const valid = await put({ Origin: base, 'Content-Type': 'application/json' });
+  assert.equal(valid.status, 200);
+  assert.equal((await valid.json()).providers.hermes.plan, 'Synthetic Plan');
+  assert.equal((await put({ 'Content-Type': 'application/json' })).status, 409);
+  assert.equal((await (await fetch(api)).json()).revision, 1);
+});

@@ -1,0 +1,125 @@
+import { randomUUID } from 'node:crypto';
+import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
+import { count, timestamp } from './adapters/metadata.js';
+import { demoSettings } from './demo.js';
+
+export const providers = ['codex', 'claude', 'antigravity', 'hermes'];
+const units = ['percent', 'tokens', 'requests', 'credits'];
+const cycles = ['monthly', 'annual', 'usage-based', 'other'];
+
+export class SettingsError extends Error {
+  constructor(message, status = 400) {
+    super(message);
+    this.status = status;
+  }
+}
+
+function object(value, keys) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)
+    || Object.keys(value).some(key => !keys.includes(key))) throw new SettingsError('Unexpected settings fields.');
+}
+
+function optional(value, valid, message) {
+  if (value == null) return null;
+  if (!valid(value)) throw new SettingsError(message);
+  return value;
+}
+
+function date(value) {
+  if (value == null) return null;
+  const iso = timestamp(value);
+  if (!iso || iso !== value) throw new SettingsError('Provide a valid timestamp in UTC.');
+  return iso;
+}
+
+function windowSettings(value) {
+  if (value == null) return null;
+  object(value, ['unit', 'origin', 'allowance', 'remaining', 'resetsAt', 'resetCredits']);
+  if (!['manual', 'estimated'].includes(value.origin) || !units.includes(value.unit)) {
+    throw new SettingsError('Choose a supported quota unit and source.');
+  }
+  const validAmount = amount => Number.isFinite(amount) && amount >= 0
+    && amount <= (value.unit === 'percent' ? 100 : Number.MAX_SAFE_INTEGER)
+    && (!['tokens', 'requests'].includes(value.unit) || Number.isInteger(amount));
+  const allowance = optional(value.allowance, validAmount, 'Invalid quota allowance for the selected unit.');
+  const remaining = optional(value.remaining, validAmount, 'Invalid remaining quota for the selected unit.');
+  const resetCredits = optional(value.resetCredits, amount => count(amount) !== null, 'Reset credits must be a nonnegative whole number.');
+  const resetsAt = date(value.resetsAt);
+  if (allowance != null && remaining != null && remaining > allowance) {
+    throw new SettingsError('Remaining quota must not exceed its allowance.');
+  }
+  if ([allowance, remaining, resetsAt, resetCredits].every(field => field === null)) return null;
+  return { unit: value.unit, origin: value.origin, allowance, remaining, resetsAt, resetCredits };
+}
+
+export function validateProvider(value) {
+  object(value, ['plan', 'cycle', 'renewsAt', 'session', 'weekly']);
+  const plan = optional(value.plan, text => typeof text === 'string' && text.length <= 64
+    && /^[\p{L}\p{N}][\p{L}\p{N} .+()_-]*$/u.test(text), 'Enter a plan name of at most 64 characters.');
+  const cycle = optional(value.cycle, item => cycles.includes(item), 'Choose a supported billing cycle.');
+  return { plan, cycle, renewsAt: date(value.renewsAt), session: windowSettings(value.session), weekly: windowSettings(value.weekly) };
+}
+
+const initial = () => ({ version: 1, revision: 0, providers: {} });
+
+function validateStored(value) {
+  object(value, ['version', 'revision', 'providers']);
+  if (value.version !== 1 || count(value.revision) === null) throw new SettingsError('Unsupported settings format.');
+  object(value.providers, providers);
+  return {
+    version: 1,
+    revision: value.revision,
+    providers: Object.fromEntries(Object.entries(value.providers).map(([id, data]) => [id, validateProvider(data)])),
+  };
+}
+
+export function createSettingsStore({
+  home = process.env.AUM_CONFIG_HOME || join(homedir(), '.agent-usage-monitor'),
+  demo = false,
+} = {}) {
+  const file = join(home, 'settings.json');
+  let memory = demo ? demoSettings() : null;
+  let queue = Promise.resolve();
+
+  async function read() {
+    if (demo) return memory;
+    try {
+      return validateStored(JSON.parse(await readFile(file, 'utf8')));
+    } catch (error) {
+      if (error.code === 'ENOENT') return initial();
+      throw new SettingsError('Settings could not be read. Check the local settings file.', 500);
+    }
+  }
+
+  function update(id, request) {
+    object(request, ['revision', 'provider']);
+    if (!providers.includes(id) || count(request.revision) === null) throw new SettingsError('Invalid settings revision or provider.');
+    const provider = validateProvider(request.provider);
+    const operation = queue.then(async () => {
+      const previous = await read();
+      if (previous.revision !== request.revision) {
+        throw new SettingsError('Settings changed in another tab. Reload before saving again.', 409);
+      }
+      const next = { ...previous, revision: previous.revision + 1, providers: { ...previous.providers, [id]: provider } };
+      if (demo) {
+        memory = next;
+        return next;
+      }
+      await mkdir(home, { recursive: true, mode: 0o700 });
+      const temp = join(home, '.' + randomUUID() + '.tmp');
+      try {
+        await writeFile(temp, JSON.stringify(next, null, 2) + '\n', { mode: 0o600, flag: 'wx' });
+        await rename(temp, file);
+      } finally {
+        await rm(temp, { force: true });
+      }
+      return next;
+    });
+    queue = operation.catch(() => {});
+    return operation;
+  }
+
+  return { read, update };
+}

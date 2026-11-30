@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Provider settings · Agent Usage Monitor</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/settings.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="shell topbar-inner">
+      <a class="brand" href="/"><img src="/favicon.svg" width="32" height="32" alt="">Agent Usage Monitor</a>
+      <nav class="top-nav" aria-label="Main"><a href="/">Overview</a><a href="/settings" aria-current="page">Settings</a></nav>
+    </div>
+  </header>
+  <main class="shell">
+    <div class="intro"><div><h1>Provider settings</h1><p>Manage subscription details and quota values for each provider.</p></div></div>
+    <p id="demo" class="notice" hidden><strong>Synthetic demo.</strong> Changes disappear when the demo server stops.</p>
+    <p id="settings-error" class="notice error" role="alert" hidden></p>
+    <form id="settings-form" class="settings-form" hidden>
+      <div class="settings-toolbar">
+        <label>Provider <select id="provider" name="provider"></select></label>
+        <button class="primary" id="save" type="submit">Save settings</button>
+      </div>
+      <p class="form-status" id="settings-status" role="status"></p>
+      <fieldset class="panel settings-section">
+        <legend>Subscription</legend>
+        <div class="field-grid">
+          <label>Plan name <input name="plan" maxlength="64" placeholder="Optional"></label>
+          <label>Billing cycle <select name="cycle"><option value="">Unspecified</option><option value="monthly">Monthly</option><option value="annual">Annual</option><option value="usage-based">Usage-based</option><option value="other">Other</option></select></label>
+          <label>Next subscription renewal <input name="renewsAt" type="datetime-local" step="1"></label>
+        </div>
+      </fieldset>
+      <p class="settings-note">Dates use this device’s time zone. A saved quota window overrides the recorded window for that provider. Leave its values blank to use recorded data when available.</p>
+      <div id="window-fields"></div>
+    </form>
+    <footer>Agent Usage Monitor <span>·</span> Settings stay on this device</footer>
+  </main>
+  <template id="window-template">
+    <fieldset class="panel settings-section">
+      <legend></legend>
+      <div class="field-grid">
+        <label>Source <select data-field="origin"><option value="manual">Manual</option><option value="estimated">Estimated</option></select></label>
+        <label>Unit <select data-field="unit"><option value="percent">Percent</option><option value="tokens">Tokens</option><option value="requests">Requests</option><option value="credits">Credits</option></select></label>
+        <label>Allowance <input data-field="allowance" type="number" min="0" step="any" placeholder="Optional"></label>
+        <label>Remaining <input data-field="remaining" type="number" min="0" step="any" placeholder="Optional"></label>
+        <label>Next reset <input data-field="resetsAt" type="datetime-local" step="1"></label>
+        <label>Reset credits <input data-field="resetCredits" type="number" min="0" step="1" placeholder="Optional"></label>
+      </div>
+    </fieldset>
+  </template>
+</body>
+</html>

@@ -15,16 +15,47 @@ export function demoDashboard(now = new Date()) {
     const usage = total === null ? null : {
       total, input, output: total - input, cached: Math.round(input * 0.4), reasoning: null,
     };
-    return { id: 'demo-' + String(index + 1).padStart(4, '0'), agent: 'codex', startedAt, usageAt: usage ? startedAt : null, usage };
+    const agent = index % 3 === 1 ? 'claude' : 'codex';
+    const model = agent === 'claude' ? 'claude-demo-model' : 'gpt-demo-model';
+    const project = index % 4 < 2 ? { id: 'demo-workbench', label: 'Demo Workbench' } : { id: 'demo-sandbox', label: 'Demo Sandbox' };
+    return {
+      id: 'demo-' + String(index + 1).padStart(4, '0'), agent, startedAt, usageAt: usage ? startedAt : null, usage,
+      project, modelUsage: [{ model, usage }],
+    };
   }).sort((a, b) => b.startedAt.localeCompare(a.startedAt));
+  const scannedAt = now.toISOString();
+  const quota = (remaining, hours) => ({
+    origin: 'real', observedAt: scannedAt, remaining,
+    resetsAt: new Date(now.getTime() + hours * 3_600_000).toISOString(), unit: 'percent', allowance: null, resetCredits: null,
+  });
   return {
     mode: 'demo',
-    scannedAt: now.toISOString(),
+    scannedAt,
     sessions,
+    quotas: { codex: { session: quota(63, 3), weekly: quota(81, 58) } },
     agents: [
-      { id: 'codex', name: 'Codex CLI', detected: null, integrated: true, sessions: sessions.length, withTotals: sessions.length - 1, diagnostics: { sourceFound: true, files: sessions.length, skipped: 0 } },
-      ...[['claude', 'Claude Code'], ['antigravity', 'Antigravity'], ['hermes', 'Hermes Agent']].map(([id, name]) =>
+      ...[['codex', 'Codex CLI'], ['claude', 'Claude Code']].map(([id, name]) => {
+        const rows = sessions.filter(session => session.agent === id);
+        return { id, name, detected: null, integrated: true, sessions: rows.length,
+          withTotals: rows.filter(session => session.usage?.total != null).length,
+          diagnostics: { sourceFound: true, files: rows.length, skipped: 0 } };
+      }),
+      ...[['antigravity', 'Antigravity'], ['hermes', 'Hermes Agent']].map(([id, name]) =>
         ({ id, name, detected: null, integrated: false, sessions: 0, withTotals: 0, diagnostics: null })),
     ],
+  };
+}
+
+export function demoSettings() {
+  return {
+    version: 1,
+    revision: 0,
+    providers: {
+      claude: {
+        plan: 'Demo Plan', cycle: 'monthly', renewsAt: null,
+        session: { origin: 'manual', unit: 'percent', allowance: 100, remaining: 58, resetsAt: null, resetCredits: 0 },
+        weekly: { origin: 'estimated', unit: 'percent', allowance: 100, remaining: 75, resetsAt: null, resetCredits: null },
+      },
+    },
   };
 }
