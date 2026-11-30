@@ -1,5 +1,6 @@
 const pt = {
   "Overview": "Visão geral",
+  "Some Hermes records link to measured Codex threads. Totals may overlap across agents.": "Alguns registros do Hermes apontam para sessões medidas no Codex. Os totais entre agentes podem se sobrepor.",
   "Settings": "Configurações",
   "Main": "Principal",
   "Usage overview": "Visão geral de uso",

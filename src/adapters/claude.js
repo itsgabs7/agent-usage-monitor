@@ -1,8 +1,7 @@
-import { createReadStream } from 'node:fs';
 import { lstat, readdir } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join, parse } from 'node:path';
-import { createInterface } from 'node:readline';
+import { createJsonlCache } from './jsonl-cache.js';
 import { count, digest, modelName, projectFrom, sumUsage, timestamp, uuid } from './metadata.js';
 
 function responseUsage(source) {
@@ -18,58 +17,50 @@ function responseUsage(source) {
 
 const usageFields = ['input_tokens', 'output_tokens', 'cache_read_input_tokens', 'cache_creation_input_tokens'];
 
-async function readTranscript(file, id, diagnostics) {
-  let startedAt = null;
-  let usageAt = null;
-  let project = null;
-  const responses = new Map();
-  const stream = createReadStream(file, { encoding: 'utf8' });
-  const lines = createInterface({ input: stream, crlfDelay: Infinity });
+function consume(state, line) {
+  if (!/"type"\s*:\s*"(assistant|user)"/.test(line)) return;
+  let row;
   try {
-    for await (const line of lines) {
-      if (!/"type"\s*:\s*"(assistant|user)"/.test(line)) continue;
-      let row;
-      try {
-        row = JSON.parse(line);
-      } catch {
-        diagnostics.skipped++;
-        continue;
-      }
-      if (!row || !['user', 'assistant'].includes(row.type) || row.isSidechain
-        || typeof row.sessionId !== 'string' || row.sessionId.toLowerCase() !== id) continue;
-      const time = timestamp(row.timestamp);
-      if (!time) continue;
-      if (!startedAt || time < startedAt) startedAt = time;
-      project ??= projectFrom(row.cwd);
-      if (row.type !== 'assistant') continue;
-      const message = row.message;
-      if (message?.model === '<synthetic>' || typeof message?.id !== 'string'
-        || !/^msg_[A-Za-z0-9_-]{1,160}$/.test(message.id) || !message.usage) continue;
-      if (!usageFields.some(field => count(message.usage[field]) !== null)) continue;
-      const key = message.id;
-      const previous = responses.get(key);
-      // Streamed content blocks can repeat a response ID. Retain one cumulative response.
-      const counters = Object.fromEntries(usageFields.map(field => {
-        const values = [count(message.usage[field]), previous?.counters[field]].filter(value => value != null);
-        return [field, values.length ? Math.max(...values) : null];
-      }));
-      const model = modelName(message.model);
-      responses.set(key, { counters, model: !previous || time >= previous.time ? model ?? previous?.model ?? null : previous.model ?? model,
-        time: previous && previous.time > time ? previous.time : time });
-      if (!usageAt || time > usageAt) usageAt = time;
-    }
-  } finally {
-    lines.close();
-    stream.destroy();
+    row = JSON.parse(line);
+  } catch {
+    state.skipped++;
+    return;
   }
-  if (!startedAt) return null;
+  if (!row || !['user', 'assistant'].includes(row.type) || row.isSidechain
+    || typeof row.sessionId !== 'string' || row.sessionId.toLowerCase() !== state.id) return;
+  const time = timestamp(row.timestamp);
+  if (!time) return;
+  if (!state.startedAt || time < state.startedAt) state.startedAt = time;
+  state.project ??= projectFrom(row.cwd);
+  if (row.type !== 'assistant') return;
+  const message = row.message;
+  if (message?.model === '<synthetic>' || typeof message?.id !== 'string'
+    || !/^msg_[A-Za-z0-9_-]{1,160}$/.test(message.id) || !message.usage) return;
+  if (!usageFields.some(field => count(message.usage[field]) !== null)) return;
+  const key = digest(message.id);
+  const previous = state.responses.get(key);
+  // Streamed content blocks can repeat a response ID. Retain one cumulative response.
+  const counters = Object.fromEntries(usageFields.map(field => {
+    const values = [count(message.usage[field]), previous?.counters[field]].filter(value => value != null);
+    return [field, values.length ? Math.max(...values) : null];
+  }));
+  const model = modelName(message.model);
+  state.responses.set(key, { counters, model: !previous || time >= previous.time ? model ?? previous?.model ?? null : previous.model ?? model,
+    time: previous && previous.time > time ? previous.time : time });
+  if (!state.usageAt || time > state.usageAt) state.usageAt = time;
+}
+
+function finish(state, oversized) {
+  const { id, startedAt, usageAt, project, responses } = state;
+  const skipped = state.skipped + oversized;
+  if (!startedAt) return { skipped: skipped + 1 };
   const groups = new Map();
   for (const { model, counters } of responses.values()) {
     if (!groups.has(model)) groups.set(model, []);
     groups.get(model).push(responseUsage(counters));
   }
   const modelUsage = Array.from(groups, ([model, records]) => ({ model, usage: sumUsage(records) }));
-  return {
+  return { skipped, session: {
     id: digest('claude:' + id),
     agent: 'claude',
     startedAt,
@@ -77,22 +68,27 @@ async function readTranscript(file, id, diagnostics) {
     project,
     modelUsage,
     usage: modelUsage.length ? sumUsage(modelUsage.map(entry => entry.usage)) : null,
-  };
+  } };
 }
 
 export const claude = {
   id: 'claude',
-  async collect({ claudeHome = process.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude') } = {}) {
+  async collect({ claudeHome = process.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude'), claudeCache = createJsonlCache() } = {}) {
     const root = join(claudeHome, 'projects');
     const diagnostics = { sourceFound: false, files: 0, skipped: 0 };
     const sessions = new Map();
+    const paths = new Set();
     let folders;
     try {
-      if (!(await lstat(root)).isDirectory()) return { sessions: [], diagnostics };
+      if (!(await lstat(root)).isDirectory()) {
+        claudeCache.retain(paths);
+        return { sessions: [], diagnostics };
+      }
       folders = await readdir(root, { withFileTypes: true });
       diagnostics.sourceFound = true;
     } catch (error) {
       if (error.code !== 'ENOENT') diagnostics.skipped++;
+      claudeCache.retain(paths);
       return { sessions: [], diagnostics };
     }
     for (const folder of folders.filter(entry => entry.isDirectory())) {
@@ -110,11 +106,12 @@ export const claude = {
         const id = name.toLowerCase();
         diagnostics.files++;
         try {
-          const session = await readTranscript(join(directory, file.name), id, diagnostics);
-          if (!session) {
-            diagnostics.skipped++;
-            continue;
-          }
+          const path = join(directory, file.name);
+          paths.add(path);
+          const { session, skipped } = await claudeCache.read(path,
+            () => ({ id, startedAt: null, usageAt: null, project: null, responses: new Map(), skipped: 0 }), consume, finish);
+          diagnostics.skipped += skipped;
+          if (!session) continue;
           const previous = sessions.get(id);
           if (!previous || (session.usageAt ?? '') > (previous.usageAt ?? '')) sessions.set(id, session);
         } catch (error) {
@@ -123,6 +120,7 @@ export const claude = {
         }
       }
     }
+    claudeCache.retain(paths);
     return { sessions: [...sessions.values()], diagnostics };
   },
 };

@@ -351,6 +351,7 @@ function renderAdvice(result) {
 
 function render(data, preservePage) {
   el('demo').hidden = data.mode !== 'demo';
+  el('overlap').hidden = !data.possibleOverlap;
   el('onboarding').hidden = data.mode === 'demo' || data.sessions.length > 0;
   updateFilters();
   renderUsage(preservePage);

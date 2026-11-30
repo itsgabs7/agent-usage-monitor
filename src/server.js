@@ -1,7 +1,7 @@
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
-import { collectDashboard } from './monitor.js';
+import { createCollector } from './monitor.js';
 import { demoDashboard } from './demo.js';
 import { createSettingsStore, providers, SettingsError } from './settings.js';
 import { automationPayload, automationRoutes } from './automation-api.js';
@@ -38,7 +38,7 @@ async function settingsBody(request) {
   }
 }
 
-export function createMonitorServer({ demo = false, collect = collectDashboard, settingsHome } = {}) {
+export function createMonitorServer({ demo = false, collect = createCollector(), settingsHome } = {}) {
   const settings = createSettingsStore({ demo, home: settingsHome });
   let pending;
   const scan = () => {

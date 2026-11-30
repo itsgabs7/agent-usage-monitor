@@ -1,8 +1,7 @@
-import { createReadStream } from 'node:fs';
 import { lstat, readdir } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { createInterface } from 'node:readline';
+import { createJsonlCache } from './jsonl-cache.js';
 import { count, digest, modelName, projectFrom, timestamp, uuid } from './metadata.js';
 
 const counters = {
@@ -36,74 +35,56 @@ function observeLimits(snapshot, observedAt, quotas) {
   }
 }
 
-async function readSession(file, quotas) {
-  let id;
-  let startedAt;
-  let usageAt = null;
-  let usage = null;
-  let skipped = 0;
-  let project = null;
-  const models = new Set();
-  const observations = {};
-  let usageBeforeModel = false;
-  const stream = createReadStream(file, { encoding: 'utf8' });
-  const lines = createInterface({ input: stream, crlfDelay: Infinity });
+function newSession() {
+  return { id: null, startedAt: null, usageAt: null, usage: null, skipped: 0, project: null,
+    models: new Set(), observations: {}, usageBeforeModel: false };
+}
+
+function consume(state, line) {
+  // Skip decoding unrelated records and retain only allowlisted metadata.
+  if (!/"type"\s*:\s*"(session_meta|token_count|turn_context)"/.test(line)) return;
+  let event;
   try {
-    for await (const line of lines) {
-      // Skip decoding unrelated records and retain only allowlisted metadata.
-      if (!/"type"\s*:\s*"(session_meta|token_count|turn_context)"/.test(line)) continue;
-      let event;
-      try {
-        event = JSON.parse(line);
-      } catch {
-        skipped++;
-        continue;
-      }
-      if (event?.type === 'session_meta' && !id) {
-        const payload = event.payload;
-        const candidate = payload?.id;
-        const date = timestamp(payload?.timestamp) ?? timestamp(event.timestamp);
-        if (typeof candidate === 'string' && uuid.test(candidate) && date) {
-          id = candidate.toLowerCase();
-          startedAt = date;
-          project = projectFrom(payload?.cwd);
-        }
-      }
-      if (event?.type === 'turn_context') {
-        models.add(modelName(event.payload?.model));
-        project ??= projectFrom(event.payload?.cwd);
-      }
-      if (event?.type === 'event_msg' && event.payload?.type === 'token_count') {
-        const observedAt = timestamp(event.timestamp);
-        observeLimits(event.payload.rate_limits, observedAt, observations);
-        const snapshot = usageFrom(event.payload.info?.total_token_usage);
-        if (snapshot) {
-          if (models.size === 0 && Object.values(snapshot).some(value => value > 0)) usageBeforeModel = true;
-          usage = snapshot;
-          usageAt = observedAt;
-        }
-      }
+    event = JSON.parse(line);
+  } catch {
+    state.skipped++;
+    return;
+  }
+  if (event?.type === 'session_meta' && !state.id) {
+    const payload = event.payload;
+    const candidate = payload?.id;
+    const date = timestamp(payload?.timestamp) ?? timestamp(event.timestamp);
+    if (typeof candidate === 'string' && uuid.test(candidate) && date) {
+      state.id = candidate.toLowerCase();
+      state.startedAt = date;
+      state.project = projectFrom(payload?.cwd);
     }
-  } finally {
-    lines.close();
-    stream.destroy();
   }
+  if (event?.type === 'turn_context') {
+    state.models.add(modelName(event.payload?.model));
+    state.project ??= projectFrom(event.payload?.cwd);
+  }
+  if (event?.type === 'event_msg' && event.payload?.type === 'token_count') {
+    const observedAt = timestamp(event.timestamp);
+    observeLimits(event.payload.rate_limits, observedAt, state.observations);
+    const snapshot = usageFrom(event.payload.info?.total_token_usage);
+    if (snapshot) {
+      if (state.models.size === 0 && Object.values(snapshot).some(value => value > 0)) state.usageBeforeModel = true;
+      state.usage = snapshot;
+      state.usageAt = observedAt;
+    }
+  }
+}
+
+function finish(state, oversized) {
+  const { id, startedAt, usageAt, usage, project, models, usageBeforeModel, observations } = state;
+  const skipped = state.skipped + oversized;
   if (!id) return { skipped: skipped + 1 };
-  for (const [name, observation] of Object.entries(observations)) {
-    if ((quotas[name]?.observedAt ?? '') < observation.observedAt) quotas[name] = observation;
-  }
   const model = !usageBeforeModel && models.size === 1 ? [...models][0] : null;
   return {
-    skipped,
-    session: {
-      id: digest(id),
-      agent: 'codex',
-      startedAt,
-      usageAt,
-      usage,
-      project,
-      modelUsage: model && usage ? [{ model, usage }] : [],
-    },
+    skipped, observations,
+    session: { id: digest(id), agent: 'codex', startedAt, usageAt, usage, project,
+      modelUsage: model && usage ? [{ model, usage }] : [] },
   };
 }
 
@@ -130,17 +111,22 @@ async function* rollouts(directory, diagnostics, root = true) {
 
 export const codex = {
   id: 'codex',
-  async collect({ codexHome = process.env.CODEX_HOME || join(homedir(), '.codex') } = {}) {
+  async collect({ codexHome = process.env.CODEX_HOME || join(homedir(), '.codex'), codexCache = createJsonlCache() } = {}) {
     const diagnostics = { sourceFound: false, files: 0, skipped: 0 };
     const sessions = new Map();
     const quotas = {};
+    const paths = new Set();
     for (const folder of ['sessions', 'archived_sessions']) {
       for await (const file of rollouts(join(codexHome, folder), diagnostics)) {
         diagnostics.files++;
+        paths.add(file);
         try {
-          const result = await readSession(file, quotas);
+          const result = await codexCache.read(file, newSession, consume, finish);
           diagnostics.skipped += result.skipped;
           if (!result.session) continue;
+          for (const [name, observation] of Object.entries(result.observations)) {
+            if ((quotas[name]?.observedAt ?? '') < observation.observedAt) quotas[name] = observation;
+          }
           const session = result.session;
           const existing = sessions.get(session.id);
           if (!existing || (session.usage && (!existing.usage || (session.usageAt ?? '') > (existing.usageAt ?? '')))) {
@@ -152,6 +138,7 @@ export const codex = {
         }
       }
     }
+    codexCache.retain(paths);
     return { sessions: [...sessions.values()], diagnostics, quotas };
   },
 };

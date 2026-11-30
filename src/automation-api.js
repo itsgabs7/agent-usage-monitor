@@ -42,6 +42,7 @@ export async function automationPayload(path, params, data, settings) {
       ...meta, summary: summarize(selected),
       comparisons: Object.fromEntries(['agent', 'model', 'project'].map(dimension => [dimension, compareUsage(selected, dimension)])),
       sessions: selected,
+      possibleOverlap: selected.filter(session => session.possibleOverlap).length,
     };
   }
   const quotas = providerQuotas(agents, data.quotas, await settings.read());

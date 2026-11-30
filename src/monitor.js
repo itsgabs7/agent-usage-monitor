@@ -5,6 +5,7 @@ import { codex } from './adapters/codex.js';
 import { claude } from './adapters/claude.js';
 import { hermes } from './adapters/hermes.js';
 import { integrationInfo } from './diagnostics.js';
+import { createJsonlCache } from './adapters/jsonl-cache.js';
 
 const agents = [
   { id: 'codex', name: 'Codex CLI', commands: ['codex'], adapter: codex },
@@ -33,6 +34,13 @@ async function onPath(commands, searchPath) {
   return false;
 }
 
+export function createCollector(options = {}) {
+  const codexCache = createJsonlCache();
+  const claudeCache = createJsonlCache();
+  const hermesCache = new Map();
+  return () => collectDashboard({ ...options, codexCache, claudeCache, hermesCache });
+}
+
 export async function collectDashboard({ searchPath = process.env.PATH ?? '', ...adapterOptions } = {}) {
   const results = await Promise.all(agents.map(async ({ id, name, commands, adapter }) => {
     const [detected, data] = await Promise.all([
@@ -50,11 +58,20 @@ export async function collectDashboard({ searchPath = process.env.PATH ?? '', ..
       quotas: data?.quotas,
     };
   }));
+  const sessions = results.flatMap(result => result.sessions).sort((a, b) => b.startedAt.localeCompare(a.startedAt));
+  const codexMeasured = new Set(sessions.filter(session => session.agent === 'codex' && session.usage?.total != null).map(session => session.id));
+  let possibleOverlap = 0;
+  const view = sessions.map(({ linkedCodexId, ...session }) => {
+    if (session.usage?.total == null || !codexMeasured.has(linkedCodexId)) return session;
+    possibleOverlap++;
+    return { ...session, possibleOverlap: true };
+  });
   return {
     mode: 'local',
     scannedAt: new Date().toISOString(),
     agents: results.map(result => result.agent),
-    sessions: results.flatMap(result => result.sessions).sort((a, b) => b.startedAt.localeCompare(a.startedAt)),
+    sessions: view,
+    ...(possibleOverlap && { possibleOverlap }),
     quotas: Object.fromEntries(results.filter(result => result.quotas).map(result => [result.agent.id, result.quotas])),
   };
 }

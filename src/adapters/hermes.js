@@ -1,7 +1,7 @@
 import { lstat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { count, digest, projectFrom, sumUsage } from './metadata.js';
+import { count, digest, projectFrom, sumUsage, uuid } from './metadata.js';
 
 const baseColumns = ['id', 'started_at', 'ended_at', 'last_activity_at', 'cwd',
   'input_tokens', 'output_tokens', 'cache_read_tokens', 'cache_write_tokens', 'reasoning_tokens', 'api_call_count'];
@@ -15,6 +15,9 @@ function columns(db, name) {
 
 function query(db, table, available, allowed) {
   const names = allowed.filter(name => available.has(name));
+  if (table === 'sessions' && available.has('model_config')) {
+    names.push("CASE WHEN length(model_config) <= 65536 AND json_valid(model_config) THEN json_extract(model_config, '$.codex_thread_id') END AS codex_thread_id");
+  }
   return db.prepare('SELECT ' + names.join(', ') + ' FROM main.' + table).iterate();
 }
 
@@ -60,18 +63,29 @@ function modelReadings(db) {
 export const hermes = {
   id: 'hermes',
   async collect({ hermesHome = process.env.HERMES_HOME || (process.platform === 'win32' && process.env.LOCALAPPDATA
-    ? join(process.env.LOCALAPPDATA, 'hermes') : join(homedir(), '.hermes')) } = {}) {
+    ? join(process.env.LOCALAPPDATA, 'hermes') : join(homedir(), '.hermes')), hermesCache = new Map() } = {}) {
     const file = join(hermesHome, 'state.db');
     const diagnostics = { sourceFound: false, files: 0, skipped: 0 };
     const sessions = [];
     const result = issue => ({ sessions, diagnostics, issue });
+    let key;
     try {
-      if (!(await lstat(file)).isFile()) return result('path_not_regular');
+      const info = await lstat(file);
+      if (!info.isFile()) return result('path_not_regular');
+      const wal = await lstat(file + '-wal').catch(error => {
+        if (error.code !== 'ENOENT') throw error;
+        return null;
+      });
+      key = [info, wal].map(item => item && [item.ino, item.size, item.mtimeMs, item.ctimeMs].join(':')).join('|');
       diagnostics.sourceFound = true;
       diagnostics.files = 1;
     } catch (error) {
+      hermesCache.delete(file);
       return result(error.code === 'ENOENT' ? null : 'read_error');
     }
+    const cached = hermesCache.get(file);
+    if (cached?.key === key) return cached.result;
+    hermesCache.delete(file);
     // Keep earlier Node 22 versions compatible with the app, without opening the database.
     const [major, minor] = process.versions.node.split('.').map(Number);
     if (major < 22 || (major === 22 && minor < 13) || (major === 23 && minor < 6)) return result('runtime_unavailable');
@@ -106,9 +120,13 @@ export const hermes = {
           project: projectFrom(row.cwd),
           usage: measured,
           modelUsage: group ? Array.from(group.models, ([model, rows]) => ({ model, usage: sumUsage(rows) })) : [],
+          ...(typeof row.codex_thread_id === 'string' && uuid.test(row.codex_thread_id)
+            && { linkedCodexId: digest(row.codex_thread_id.toLowerCase()) }),
         });
       }
-      return result(null);
+      const measured = result(null);
+      hermesCache.set(file, { key, result: measured });
+      return measured;
     } catch {
       sessions.length = 0;
       return result('read_error');
