@@ -141,6 +141,7 @@ button:disabled { opacity: .5; cursor: default; }
 .source-mark { color: var(--accent-text); padding: 1px 4px; font: 12px var(--mono); border: 1px solid var(--line); border-radius: 3px; }
 .source-name { font-size: 14px; font-weight: 650; }
 .source-detail { color: var(--muted); font-size: 12px; }
+.source-detail.stale { color: #f5cb89; }
 .source-status { grid-column: 2; justify-self: start; max-width: 100%; overflow-wrap: anywhere; border: 1px solid var(--line); border-radius: 4px; padding: 2px 6px; color: var(--muted); font: 11px/1.6 var(--mono); }
 .source-status.has-data { background: var(--accent-surface); border-color: transparent; color: var(--accent-text); }
 .sessions-panel { margin-top: 16px; }
@@ -175,6 +176,8 @@ footer span { margin-inline: 4px; }
 .settings-note { margin: 20px 0 0; color: var(--muted); font-size: 13px; }
 #preferences-form .field-grid { align-items: end; }
 #preferences-form button { justify-self: start; }
+#preferences-form .alert-toggle { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
+#preferences-form .alert-toggle input { width: 16px; height: 16px; accent-color: var(--accent); }
 
 @keyframes grow { from { transform: scaleY(.05); opacity: .2; } to { transform: scaleY(1); opacity: 1; } }
 @keyframes reveal { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }

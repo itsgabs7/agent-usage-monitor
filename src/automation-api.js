@@ -1,8 +1,9 @@
 import { compareUsage, selectUsage, summarize } from '../public/usage.js';
 import { providerQuotas, recommendations } from './recommendation.js';
 import { SettingsError } from './settings.js';
+import { alertDefaults, evaluateAlerts } from './alerts.js';
 
-export const automationRoutes = new Set(['/api/agents', '/api/usage', '/api/projects', '/api/quotas', '/api/recommendation']);
+export const automationRoutes = new Set(['/api/agents', '/api/usage', '/api/projects', '/api/quotas', '/api/recommendation', '/api/alerts', '/api/compact']);
 
 function filters(query, agents) {
   const names = ['agent', 'model', 'project', 'days', 'since', 'until'];
@@ -45,6 +46,12 @@ export async function automationPayload(path, params, data, settings) {
       possibleOverlap: selected.filter(session => session.possibleOverlap).length,
     };
   }
-  const quotas = providerQuotas(agents, data.quotas, await settings.read());
+  const configuration = await settings.read();
+  const quotas = providerQuotas(agents, data.quotas, configuration);
+  if (path === '/api/compact' || path === '/api/alerts') {
+    const options = configuration.preferences?.alerts ?? alertDefaults;
+    const delivery = { nativeEnabled: mode !== 'demo' && options.nativeEnabled, alerts: evaluateAlerts(agents, quotas, options, Date.parse(scannedAt)) };
+    return path === '/api/alerts' ? { ...meta, ...delivery } : { ...meta, agents, quotas, ...delivery };
+  }
   return path === '/api/quotas' ? { ...meta, quotas } : { ...meta, recommendations: recommendations(agents, quotas, Date.parse(scannedAt)) };
 }

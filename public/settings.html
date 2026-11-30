@@ -32,6 +32,25 @@
         <p class="settings-note">Automatic refresh runs while the dashboard is visible.</p>
         <p class="form-status" id="preferences-status" role="status"></p>
       </fieldset>
+      <fieldset class="panel settings-section">
+        <legend>Notifications</legend>
+        <label class="alert-toggle"><input name="nativeEnabled" type="checkbox"> Windows native notifications</label>
+        <div class="field-grid">
+          <label>Low quota (percent remaining)
+            <select name="lowPercent"><option value="0">Off</option><option value="5">5%</option><option value="10">10%</option><option value="15">15%</option><option value="25">25%</option></select>
+          </label>
+          <label>Quota reset lead time
+            <select name="quotaLeadMinutes"><option value="0">Off</option><option value="15">15 minutes</option><option value="30">30 minutes</option><option value="60">1 hour</option><option value="120">2 hours</option></select>
+          </label>
+          <label>Reset credit expiry lead time
+            <select name="creditLeadDays"><option value="0">Off</option><option value="1">1 day</option><option value="3">3 days</option><option value="7">7 days</option><option value="14">14 days</option></select>
+          </label>
+          <label>Usage records considered stale after
+            <select name="staleHours"><option value="0">Off</option><option value="6">6 hours</option><option value="24">1 day</option><option value="48">2 days</option><option value="168">7 days</option></select>
+          </label>
+        </div>
+        <p class="settings-note">Delivery requires the Windows tray or the optional Telegram sidecar. Save preferences to apply these thresholds.</p>
+      </fieldset>
     </form>
     <form id="settings-form" class="settings-form" hidden>
       <div class="settings-toolbar">

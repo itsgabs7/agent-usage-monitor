@@ -73,11 +73,17 @@ export function validateProvider(value) {
 const initial = () => ({ version: 1, revision: 0, providers: {} });
 
 function validatePreferences(value) {
-  object(value, ['language', 'refreshSeconds']);
+  object(value, ['language', 'refreshSeconds', 'alerts']);
   if (!['en', 'pt-BR'].includes(value.language) || ![0, 30, 60, 300].includes(value.refreshSeconds)) {
     throw new SettingsError('Choose a supported language and refresh interval.');
   }
-  return { language: value.language, refreshSeconds: value.refreshSeconds };
+  if (value.alerts == null) return { language: value.language, refreshSeconds: value.refreshSeconds };
+  const { alerts } = value;
+  object(alerts, ['nativeEnabled', 'lowPercent', 'quotaLeadMinutes', 'creditLeadDays', 'staleHours']);
+  if (typeof alerts.nativeEnabled !== 'boolean' || ![0, 5, 10, 15, 25].includes(alerts.lowPercent)
+    || ![0, 15, 30, 60, 120].includes(alerts.quotaLeadMinutes) || ![0, 1, 3, 7, 14].includes(alerts.creditLeadDays)
+    || ![0, 6, 24, 48, 168].includes(alerts.staleHours)) throw new SettingsError('Choose supported alert thresholds.');
+  return { language: value.language, refreshSeconds: value.refreshSeconds, alerts };
 }
 
 function validateStored(value) {

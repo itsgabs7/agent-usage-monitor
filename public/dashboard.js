@@ -140,12 +140,13 @@ function renderChart({ scannedAt, sessions }) {
   selectDay(previousIndex >= 0 ? previousIndex : plotted.findLastIndex(day => day.known));
 }
 
-function renderSources(agents) {
+function renderSources(agents, alerts) {
   const states = {
     ready: 'Totals available', partial: 'Partial totals', missing: 'No log folders', empty: 'No sessions', no_usage: 'No token totals',
     read_error: 'Read issue', unsupported: 'Unsupported source', schema_incompatible: 'Unsupported SQLite schema',
     runtime_unavailable: 'SQLite runtime unavailable', path_not_regular: 'Database path is not a regular file',
   };
+  const stale = new Set(alerts.filter(alert => alert.kind === 'stale').map(alert => alert.agent));
   const rows = agents.map(agent => {
     const row = node('li', '', 'source');
     const text = node('div', '');
@@ -165,6 +166,7 @@ function renderSources(agents) {
       text.append(node('p', t('Source: {source}', { source: t(data.source) }), 'source-detail'),
         node('p', data.lastDataAt ? t('Last record {at} UTC', { at: date(data.lastDataAt) }) : t('No dated record found'), 'source-detail'));
     }
+    if (stale.has(agent.id)) text.append(node('p', t('Usage records may be stale.'), 'source-detail stale'));
     row.append(prompt, text, node('span', t(states[data?.state] ?? 'Detection only'), hasData ? 'source-status has-data' : 'source-status'));
     return row;
   });
@@ -349,13 +351,13 @@ function renderAdvice(result) {
   }));
 }
 
-function render(data, preservePage) {
+function render(data, preservePage, alerts) {
   el('demo').hidden = data.mode !== 'demo';
   el('overlap').hidden = !data.possibleOverlap;
   el('onboarding').hidden = data.mode === 'demo' || data.sessions.length > 0;
   updateFilters();
   renderUsage(preservePage);
-  renderSources(data.agents);
+  renderSources(data.agents, alerts);
   renderQuotas();
   el('dashboard').hidden = false;
 }
@@ -380,8 +382,8 @@ async function refresh(automatic = false) {
       if (!response.ok) throw new Error('Could not read local data');
       return response.json();
     };
-    const [data, settings, advice] = await Promise.allSettled(
-      [read('/api/dashboard'), read('/api/settings'), read('/api/recommendation')]);
+    const [data, settings, advice, alerts] = await Promise.allSettled(
+      [read('/api/dashboard'), read('/api/settings'), read('/api/recommendation'), read('/api/alerts')]);
     if (data.status !== 'fulfilled') throw data.reason;
     snapshot = data.value;
     preferences = settings.status === 'fulfilled' ? settings.value.providers : {};
@@ -391,7 +393,7 @@ async function refresh(automatic = false) {
       refreshSeconds = settings.value.preferences?.refreshSeconds ?? 0;
     }
     el('quota-error').hidden = settings.status === 'fulfilled';
-    render(snapshot, automatic);
+    render(snapshot, automatic, alerts.status === 'fulfilled' ? alerts.value.alerts : []);
     renderAdvice(advice);
     el('scan-status').textContent = t(snapshot.mode === 'demo' ? 'Demo generated {at} UTC' : 'Last scanned {at} UTC',
       { at: date(snapshot.scannedAt) });

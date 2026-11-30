@@ -18,5 +18,7 @@ auth.json
 .hermes/
 .agent-usage-monitor/
 settings.json
+telegram.local.json
+*.zip
 .DS_Store
 Thumbs.db

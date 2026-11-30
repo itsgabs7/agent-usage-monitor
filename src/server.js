@@ -89,7 +89,7 @@ export function createMonitorServer({ demo = false, collect = createCollector(),
       if (path === '/api/dashboard') {
         return json(await scan());
       }
-      if (path === '/api/health') return json({ status: 'ok', version: packageInfo.version, mode: demo ? 'demo' : 'local' });
+      if (path === '/api/health') return json({ app: 'agent-usage-monitor', status: 'ok', version: packageInfo.version, mode: demo ? 'demo' : 'local' });
       if (automationRoutes.has(path)) {
         const query = new URLSearchParams(separator < 0 ? '' : request.url.slice(separator + 1));
         return json(await automationPayload(path, query, await scan(), settings));

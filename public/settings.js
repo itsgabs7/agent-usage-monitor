@@ -9,6 +9,7 @@ const error = document.getElementById('settings-error');
 const windowFields = new Map();
 const preferencesForm = document.getElementById('preferences-form');
 const preferencesStatus = document.getElementById('preferences-status');
+const thresholds = { lowPercent: 15, quotaLeadMinutes: 60, creditLeadDays: 7, staleHours: 24 };
 const queryProvider = new URLSearchParams(location.search).get('provider');
 let settings;
 let current;
@@ -99,10 +100,12 @@ async function saveDocument(path, payload) {
 
 preferencesForm.addEventListener('submit', async event => {
   event.preventDefault();
-  const controls = preferencesForm.querySelector('fieldset');
+  const controls = [...preferencesForm.querySelectorAll('fieldset')];
   const preferences = { language: preferencesForm.elements.language.value,
-    refreshSeconds: Number(preferencesForm.elements.refreshSeconds.value) };
-  controls.disabled = true;
+    refreshSeconds: Number(preferencesForm.elements.refreshSeconds.value),
+    alerts: { nativeEnabled: preferencesForm.elements.nativeEnabled.checked,
+      ...Object.fromEntries(Object.keys(thresholds).map(key => [key, Number(preferencesForm.elements[key].value)])) } };
+  controls.forEach(fieldset => { fieldset.disabled = true; });
   error.hidden = true;
   preferencesStatus.textContent = t('Saving…');
   try {
@@ -114,7 +117,7 @@ preferencesForm.addEventListener('submit', async event => {
     preferencesStatus.textContent = t('Changes are unsaved');
     showError(failure.message || 'Settings could not be saved.');
   } finally {
-    controls.disabled = false;
+    controls.forEach(fieldset => { fieldset.disabled = false; });
   }
 });
 
@@ -151,6 +154,10 @@ try {
   const preferences = settings.preferences;
   preferencesForm.elements.language.value = preferences?.language ?? 'en';
   preferencesForm.elements.refreshSeconds.value = preferences?.refreshSeconds ?? 0;
+  preferencesForm.elements.nativeEnabled.checked = preferences?.alerts?.nativeEnabled ?? false;
+  for (const [key, value] of Object.entries(thresholds)) {
+    preferencesForm.elements[key].value = preferences?.alerts?.[key] ?? value;
+  }
   setLanguage(preferences?.language);
   current = Object.hasOwn(providers, queryProvider) ? queryProvider : 'codex';
   selector.value = current;
