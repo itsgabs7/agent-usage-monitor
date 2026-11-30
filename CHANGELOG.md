@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.3.0] — 2026-11-30
+
+- Added a Hermes Agent adapter for compatible local SQLite state, with read-only access and schema diagnostics.
+- Improved Claude Code streamed usage handling and updated the Antigravity source investigation.
+- Added per-agent source diagnostics, newest record timestamps, and consumption comparisons by agent, model, and project.
+- Added local recommendations for fresh quota observations, subscription renewal, and explicitly dated reset credits.
+- Added manually entered monthly subscription cost and currency.
+- Added six local integration endpoints, bilingual interface, onboarding, and configurable visible-tab refresh.
+
 ## [0.2.0] — 2026-11-30
 
 - Added a Claude Code transcript adapter with deduplicated message usage and per-model counters.
@@ -19,3 +28,4 @@
 
 [0.1.0]: https://github.com/itsgabs7/agent-usage-monitor/releases/tag/v0.1.0
 [0.2.0]: https://github.com/itsgabs7/agent-usage-monitor/releases/tag/v0.2.0
+[0.3.0]: https://github.com/itsgabs7/agent-usage-monitor/releases/tag/v0.3.0

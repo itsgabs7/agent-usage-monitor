@@ -1,6 +1,6 @@
 {
   "name": "agent-usage-monitor",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Open-source, local-first usage monitoring for AI coding agents.",
   "type": "module",
   "license": "MIT",

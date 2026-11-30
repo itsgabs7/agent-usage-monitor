@@ -8,7 +8,7 @@ Local agent data → adapter → `src/monitor.js` → dashboard API → browser
 
 The agent registry pairs an ID, display name, and PATH command candidates with an optional adapter. Command detection never starts a process. An installed command, a readable source, and available counters are independent signals.
 
-The server assembles a dashboard on demand. It shares an in-flight scan between concurrent requests. The browser filters the returned data locally. Manual subscription and quota settings are stored in a separate app-owned JSON file and read through a separate endpoint.
+The server assembles a dashboard on demand. It shares an in-flight scan between concurrent requests and isolates adapter failures. Each agent reports a source, availability state, provenance, and latest dated record. The browser and the filtered usage API use the same comparison helpers. Manual settings are stored in a separate app-owned JSON file. [Local API reference](api.md)
 
 ## Adapter contract
 
@@ -19,6 +19,7 @@ Implement an async `collect(options)` in `src/adapters/` and register it in `src
 | `sessions` | Array of normalized session records |
 | `diagnostics` | `{ sourceFound, files, skipped }` describing discovery and read coverage without revealing paths |
 | `quotas` | Optional object with `session` and/or `weekly` snapshots, only for a verified source |
+| `issue` | Optional machine-readable failure, such as `schema_incompatible`, when normal counts cannot describe the source |
 
 A session keeps the v0.1 fields `id`, `agent`, `startedAt`, `usageAt`, and `usage`. Add `project` as `{ id, label }` or null and `modelUsage` as `[{ model, usage }]` when supported. IDs should be pseudonymous. The `projectFrom` helper derives a stable label from a normalized working directory without exposing the path. Model names must be suitable for display. Use null for unavailable values. Timestamps use ISO 8601 UTC.
 

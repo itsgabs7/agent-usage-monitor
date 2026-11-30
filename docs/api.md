@@ -1,0 +1,47 @@
+# Local API
+
+All routes are served on `http://127.0.0.1:4177` by default. Change `PORT` before starting the monitor to use another port. The API uses JSON, sets `Cache-Control: no-store`, rejects foreign Host and Origin headers, and is intended for trusted processes on the same machine. Run orchestrators such as Hermes or Orca in the same host or environment as the monitor. The API does not initiate any orchestration.
+
+## Read resources
+
+| Method | Path | Response |
+| --- | --- | --- |
+| GET | `/api/health` | `{ status, version, mode }`. Checks the HTTP process and does not scan provider files. |
+| GET | `/api/agents` | `{ mode, scannedAt, agents }`. Includes command detection, per-agent source, availability, latest dated record, and counts. |
+| GET | `/api/usage` | `{ mode, scannedAt, summary, comparisons, sessions }`. Accepts the filters below. |
+| GET | `/api/quotas` | `{ mode, scannedAt, quotas }`. Each provider has its configured subscription and effective session and weekly windows. |
+| GET | `/api/projects` | `{ mode, scannedAt, projects }`. Lists pseudonymous projects with recorded totals and coverage. |
+| GET | `/api/recommendation` | `{ mode, scannedAt, recommendations }`. Lists rules that fired and their basis. |
+
+The existing `GET /api/dashboard` continues to return the combined agent, session, and recorded-quota fields. `mode` is `local` or `demo`. Every record in demo mode is synthetic. `scannedAt` is the time of collection. `integration.lastDataAt` is the newest available event timestamp in the selected local source, which can be older than the scan. The timestamps do not indicate upstream service availability.
+
+### Usage filters
+
+- `agent` accepts `codex`, `claude`, `antigravity`, or `hermes`.
+- `model` matches an attributable model label exactly. Matching sessions include only the selected model's counters.
+- `project` accepts a pseudonymous ID from `/api/projects`.
+- `days` accepts 1–365 inclusive UTC calendar days, counting the scan date.
+- `since` and `until` accept inclusive `YYYY-MM-DD` UTC session-start dates. Use either or both without `days`.
+
+`summary` includes `sessions`, `withTotals`, and `tokens`. Each comparison group adds an `id` and optional `label`. A null group ID means unattributed. Model group counts can overlap because one session can include multiple models. Model-level records can cover fewer tokens than the underlying session. A null token total means unavailable. Zero means zero was reported.
+
+```sh
+curl 'http://127.0.0.1:4177/api/usage?agent=hermes&days=14'
+curl 'http://127.0.0.1:4177/api/recommendation'
+```
+
+For Windows PowerShell, use `Invoke-RestMethod 'http://127.0.0.1:4177/api/health'` or call `curl.exe`.
+
+### Provenance and recommendations
+
+Agent integration `state` is one of `ready`, `partial`, `no_usage`, `missing`, `empty`, `unsupported`, `read_error`, `schema_incompatible`, `runtime_unavailable`, or `path_not_regular`. Command detection is separate. An available source may have no executable on PATH.
+
+Quota windows use `origin: real` for a recorded snapshot and `manual` or `estimated` for user-entered values. A null window is unavailable. Absolute allowance and the expiry of reset credits are independent fields. Subscription cost and its currency are user-entered, with no conversion or cost-per-token calculation.
+
+Recommendations have `agent`, `code`, `priority`, and `basis`. The possible codes are `check_source`, `review_renewal`, `credits_expiring`, `low_quota`, and `review_headroom`. Dates and counters appear only when relevant. Expiry recommendations require an explicit expiry and a nonzero credit balance. Low-quota and unused-capacity observations require a fresh recorded percentage from an agent with usable data and a recognized local command. The unused-capacity rule also requires a near-term renewal. These rules offer reasons to verify or review capacity and do not request additional consumption.
+
+## Settings
+
+`GET /api/settings` returns the current document with a `revision`. `PUT /api/settings/:provider` updates a single provider with `{ revision, provider }`. `PUT /api/settings/preferences` accepts `{ revision, preferences: { language, refreshSeconds } }`, where language is `en` or `pt-BR`, and the interval is `0`, `30`, `60`, or `300` seconds. Successful updates return the updated document. Use `Content-Type: application/json` for writes.
+
+Invalid usage filters or settings return HTTP 400. Unsupported methods return 405, conflicting settings revisions return 409, and oversized bodies return 413. A failed local read may return 500. Error responses are plain text and omit internal paths.
