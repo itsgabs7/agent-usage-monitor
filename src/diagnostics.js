@@ -5,14 +5,19 @@ const sources = {
   hermes: 'Hermes state.db (read-only SQLite)',
 };
 
+function stateFor(data, sessions, totals) {
+  if (!data) return 'unsupported';
+  if (data.issue) return data.issue;
+  if (!data.diagnostics.sourceFound) return data.diagnostics.skipped ? 'read_error' : 'missing';
+  if (!sessions.length) return data.diagnostics.skipped ? 'read_error' : 'empty';
+  if (!totals) return 'no_usage';
+  return data.diagnostics.skipped || totals < sessions.length ? 'partial' : 'ready';
+}
+
 export function integrationInfo(id, data, demo = false) {
   const sessions = data?.sessions ?? [];
-  const diagnostics = data?.diagnostics;
   const totals = sessions.filter(row => row.usage?.total != null).length;
-  const state = data?.issue ?? (!data ? 'unsupported' : !diagnostics.sourceFound
-    ? diagnostics.skipped ? 'read_error' : 'missing'
-    : !sessions.length ? diagnostics.skipped ? 'read_error' : 'empty'
-    : !totals ? 'no_usage' : diagnostics.skipped || totals < sessions.length ? 'partial' : 'ready');
+  const state = stateFor(data, sessions, totals);
   let lastDataAt = null;
   for (const row of sessions) {
     for (const date of [row.startedAt, row.usageAt]) {
