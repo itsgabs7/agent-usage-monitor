@@ -41,8 +41,9 @@ export function createCollector(options = {}) {
   return () => collectDashboard({ ...options, codexCache, claudeCache, hermesCache });
 }
 
-export async function collectDashboard({ searchPath = process.env.PATH ?? '', ...adapterOptions } = {}) {
-  const results = await Promise.all(agents.map(async ({ id, name, commands, adapter }) => {
+export async function collectDashboard({ searchPath = process.env.PATH ?? '', agentIds, ...adapterOptions } = {}) {
+  const selected = agentIds ? agents.filter(agent => agentIds.includes(agent.id)) : agents;
+  const results = await Promise.all(selected.map(async ({ id, name, commands, adapter }) => {
     const [detected, data] = await Promise.all([
       onPath(commands, searchPath),
       adapter?.collect(adapterOptions).catch(() => ({

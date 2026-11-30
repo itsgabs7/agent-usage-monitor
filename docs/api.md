@@ -12,6 +12,8 @@ All routes are served on `http://127.0.0.1:4177` by default. Change `PORT` befor
 | GET | `/api/quotas` | `{ mode, scannedAt, quotas }`. Each provider has its configured subscription and effective session and weekly windows. |
 | GET | `/api/projects` | `{ mode, scannedAt, projects }`. Lists pseudonymous projects with recorded totals and coverage. |
 | GET | `/api/recommendation` | `{ mode, scannedAt, recommendations }`. Lists rules that fired and their basis. |
+| GET | `/api/alerts` | `{ mode, scannedAt, nativeEnabled, alerts }`. Alerts include kind, timestamp, and source provenance. |
+| GET | `/api/compact` | `{ mode, scannedAt, nativeEnabled, agents, quotas, alerts }`. One compact payload for the Windows tray. |
 
 The existing `GET /api/dashboard` continues to return the combined agent, session, and recorded-quota fields. `mode` is `local` or `demo`. Every record in demo mode is synthetic. `scannedAt` is the time of collection. `integration.lastDataAt` is the newest available event timestamp in the selected local source, which can be older than the scan. The timestamps do not indicate upstream service availability.
 
@@ -43,5 +45,7 @@ Recommendations have `agent`, `code`, `priority`, and `basis`. The possible code
 ## Settings
 
 `GET /api/settings` returns the current document with a `revision`. `PUT /api/settings/:provider` updates a single provider with `{ revision, provider }`. `PUT /api/settings/preferences` accepts `{ revision, preferences: { language, refreshSeconds } }`, where language is `en` or `pt-BR`, and the interval is `0`, `30`, `60`, or `300` seconds. Successful updates return the updated document. Use `Content-Type: application/json` for writes.
+
+Preferences may also contain `alerts` with `nativeEnabled`, `lowPercent`, `quotaLeadMinutes`, `creditLeadDays`, and `staleHours`. Each threshold accepts zero for off or one of the values available in Settings. `possibleOverlap` on /api/usage counts selected Hermes rows with an explicit Codex binding and available counters on both sides. Those rows retain their recorded totals.
 
 Invalid usage filters or settings return HTTP 400. Unsupported methods return 405, conflicting settings revisions return 409, and oversized bodies return 413. A failed local read may return 500. Error responses are plain text and omit internal paths.

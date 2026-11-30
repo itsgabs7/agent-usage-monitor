@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.4.0] — 2026-11-30
+
+- Added incremental, bounded JSONL collection and caching for unchanged Hermes databases.
+- Added conservative detection of potential Hermes/Codex overlap using explicit thread bindings.
+- Added a Windows tray launcher, compact quota panel, and optional start at sign-in.
+- Added configurable local alerts and an optional Telegram sidecar restricted to authorized private users.
+- Added portable distribution, three-platform CI, and source-safe integration diagnosis and reporting templates.
+
 ## [0.3.0] — 2026-11-30
 
 - Added a Hermes Agent adapter for compatible local SQLite state, with read-only access and schema diagnostics.
@@ -29,3 +37,4 @@
 [0.1.0]: https://github.com/itsgabs7/agent-usage-monitor/releases/tag/v0.1.0
 [0.2.0]: https://github.com/itsgabs7/agent-usage-monitor/releases/tag/v0.2.0
 [0.3.0]: https://github.com/itsgabs7/agent-usage-monitor/releases/tag/v0.3.0
+[0.4.0]: https://github.com/itsgabs7/agent-usage-monitor/releases/tag/v0.4.0

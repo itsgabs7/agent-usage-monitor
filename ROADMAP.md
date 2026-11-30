@@ -19,6 +19,13 @@
 - Consumption comparisons, manually entered subscription costs, and rule-based quota and renewal recommendations.
 - Local integration API, English and Brazilian Portuguese, onboarding, and configurable automatic refresh.
 
+## Shipped in v0.4.0
+
+- Bounded incremental JSONL collection, Hermes read caching, and possible overlap indicators.
+- Windows tray, compact quota panel, optional sign-in launch, and configurable native alerts.
+- Optional Telegram delivery, commands with a private-user allowlist, portable ZIP, and Windows, Linux, and macOS CI.
+- Privacy-safe integration diagnostics and issue templates.
+
 ## Planned
 
 - Validate more Claude Code transcript variants and subagent accounting with sanitized fixtures.
@@ -27,5 +34,5 @@
 - Add local aliases for pseudonymous projects and customizable UTC date ranges.
 - Extend the adapter system with reusable contract checks and source discovery.
 - Validate the local API with opt-in clients on the same machine, including future Hermes and Orca integrations.
-- Add opt-in Telegram alerts with explicit control over shared data.
+- Evaluate signed multiplatform desktop builds and persistent alert delivery history.
 - Investigate optional remote monitoring with authentication and opt-in data sharing.

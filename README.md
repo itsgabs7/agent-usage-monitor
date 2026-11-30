@@ -26,9 +26,17 @@ cd agent-usage-monitor
 npm start
 ```
 
-Open `http://127.0.0.1:4177` in your browser. The app requires no package installation or build. You can also download the source archive from the [release](https://github.com/itsgabs7/agent-usage-monitor/releases/tag/v0.3.0).
+Open `http://127.0.0.1:4177` in your browser. The app requires no package installation or build. You can also extract the portable ZIP from the [release](https://github.com/itsgabs7/agent-usage-monitor/releases/tag/v0.4.0) and run it from that folder. The archive expects Node.js to be installed.
 
 Start it in the environment where your agents write their logs, including inside WSL when appropriate. Use **Refresh data** after an agent records a session. Set `PORT` before launching if port 4177 is in use. Press Ctrl+C to stop the server.
+
+### Optional Windows desktop launcher
+
+Double-click `start-desktop.cmd` to open the compact panel and tray icon. The launcher reuses an existing compatible local server or starts its own. Use the tray menu to open the full dashboard, enable startup at sign-in, or exit. Native notifications are off until enabled in **Settings → Notifications**. For troubleshooting, run `powershell.exe -NoProfile -STA -File .\scripts\desktop.ps1` from PowerShell to see startup errors. The Windows launcher is an unsigned script. Follow your device's script-execution policy.
+
+![Compact Windows app showing synthetic quotas and integration availability](docs/compact.png)
+
+*The native compact panel in synthetic demo mode. See the [desktop design decision](docs/desktop.md).*
 
 | Environment variable | Default and purpose |
 | --- | --- |
@@ -52,6 +60,8 @@ Demo mode uses synthetic sessions, quota snapshots, and subscriptions. Its setti
 - Consumption comparisons by agent, model, and project, plus an interactive 14-day chart grouped by UTC session start date.
 - A provider quota center, manually entered monthly subscription cost and currency, and rules for renewal, capacity, and explicitly dated reset-credit expiry.
 - First-run setup instructions, a responsive dashboard with reduced-motion support, English and Brazilian Portuguese, and configurable automatic refresh while the tab is visible.
+- Incremental Codex and Claude history reads, cached Hermes database results, cross-source overlap notices, and a redacted integration diagnostic.
+- Configurable quota, reset, credit-expiry, and stale-data alerts, with optional native Windows and Telegram delivery. [Notification setup](docs/notifications.md)
 
 | Agent | Command detection on PATH | Usage adapter | Quotas |
 | --- | --- | --- | --- |
@@ -83,15 +93,16 @@ Settings are stored in `~/.agent-usage-monitor/settings.json`. Set `AUM_CONFIG_H
 - Model filters use only usage that can be attributed to the selected model. Projects group by working directory, displayed as a stable pseudonym. A monorepo can have several project labels if an agent records different working directories.
 - The period filter uses the UTC session start date. The chart shows the last 14 calendar days. Sessions can span days, forked sessions can inherit prior usage, and counter definitions vary by agent. Totals describe the visible local records and cannot be used as a billing ledger or exact daily consumption.
 - Codex quotas are historical observations from the default rate-limit bucket across local logs. They cannot distinguish multiple accounts using the same home. Live provider availability, payments, and costs are outside this release.
-- Refresh rescans local files. Large histories can take longer. Command detection checks the server process's PATH, so GUI-only installations can be missed.
+- Refresh checks source metadata and reuses unchanged results. Codex and Claude read appended bytes after the last complete JSONL record. Restart after manually rewriting a log. A first scan or a changed large Hermes database can take longer.
+- Recorded totals may overlap when Hermes ran a bound Codex thread. The dashboard flags explicit matches and leaves the original counters intact. Command detection checks the server process's PATH, so GUI-only installations can be missed.
 
 ## Architecture and adapters
 
-Local adapters normalize metadata and counters into the existing `GET /api/dashboard` endpoint. The local integration API also exposes `/api/agents`, `/api/usage`, `/api/quotas`, `/api/projects`, `/api/recommendation`, and `/api/health`. The browser uses native HTML, CSS, and JavaScript. [API reference](docs/api.md) · [Adapter contract](docs/adapters.md) · [Provider research](docs/provider-sources.md)
+Local adapters normalize metadata and counters into the existing `GET /api/dashboard` endpoint. The local API also exposes `/api/agents`, `/api/usage`, `/api/quotas`, `/api/projects`, `/api/recommendation`, `/api/health`, `/api/alerts`, and `/api/compact`. The browser uses native HTML, CSS, and JavaScript. [API reference](docs/api.md) · [Adapter contract](docs/adapters.md) · [Technical audit](docs/audit.md)
 
 ## Privacy
 
-The app binds to `127.0.0.1`, has no telemetry, and makes no provider requests. It stores only your manual settings on disk. The API exposes token counters, quota snapshots, models, timestamps, and pseudonymous identifiers. Prompt text, responses, full project paths, account details, and credentials are excluded. Use demo mode for public screenshots. The server is intended for one trusted local user. [Security policy](SECURITY.md)
+The app binds to `127.0.0.1` and has no telemetry. The dashboard and native launcher make no provider requests. Telegram can send selected summaries only when you start its separate, optional sidecar. The dashboard API excludes prompt text, responses, full project paths, account details, and credentials. Use demo mode for public screenshots. The server is intended for one trusted local user. [Security policy](SECURITY.md)
 
 ## Contributing
 
@@ -101,6 +112,9 @@ Run the test suite and source checks before opening a pull request:
 npm ci
 npm test
 npm run check
+node scripts/smoke.js
 ```
+
+GitHub Actions runs synthetic tests and CLI smoke checks on Windows, Linux, and macOS. Native desktop interaction is Windows-only. The maintainer validation used real Codex logs and synthetic Claude Code, Hermes, and Telegram fixtures. Use the [diagnostic procedure](docs/diagnostics.md) to validate an installed agent without sharing personal records.
 
 Read the [contribution guide](CONTRIBUTING.md), [roadmap](ROADMAP.md), and [changelog](CHANGELOG.md). Agent Usage Monitor is licensed under the [MIT License](LICENSE).
