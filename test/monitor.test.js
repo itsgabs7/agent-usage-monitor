@@ -142,6 +142,16 @@ test('leaves mixed-model Codex sessions unattributed', async t => {
   assert.deepEqual(sessions[0].modelUsage, []);
 });
 
+test('keeps Codex usage before the first known model outside model filters', async t => {
+  const home = await sandbox(t);
+  await rollout(home, 'sessions', 'late-model', [
+    meta(firstId), count(10), { type: 'turn_context', payload: { model: 'gpt-test' } }, count(25),
+  ]);
+  const { sessions } = await codex.collect({ codexHome: home });
+  assert.equal(sessions[0].usage.total, 25);
+  assert.deepEqual(sessions[0].modelUsage, []);
+});
+
 test('Claude deduplicates streamed blocks, includes cache usage, and splits model totals', async t => {
   const home = await sandbox(t);
   const directory = join(home, 'projects', 'synthetic-project');

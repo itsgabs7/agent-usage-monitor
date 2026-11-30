@@ -15,10 +15,7 @@ const counters = {
 
 function usageFrom(value) {
   if (!value || typeof value !== 'object') return null;
-  const usage = Object.fromEntries(Object.entries(counters).map(([key, field]) => {
-    const count = value[field];
-    return [key, Number.isSafeInteger(count) && count >= 0 ? count : null];
-  }));
+  const usage = Object.fromEntries(Object.entries(counters).map(([key, field]) => [key, count(value[field])]));
   return Object.values(usage).some(count => count !== null) ? usage : null;
 }
 
@@ -48,6 +45,7 @@ async function readSession(file, quotas) {
   let project = null;
   const models = new Set();
   const observations = {};
+  let usageBeforeModel = false;
   const stream = createReadStream(file, { encoding: 'utf8' });
   const lines = createInterface({ input: stream, crlfDelay: Infinity });
   try {
@@ -80,6 +78,7 @@ async function readSession(file, quotas) {
         observeLimits(event.payload.rate_limits, observedAt, observations);
         const snapshot = usageFrom(event.payload.info?.total_token_usage);
         if (snapshot) {
+          if (models.size === 0 && Object.values(snapshot).some(value => value > 0)) usageBeforeModel = true;
           usage = snapshot;
           usageAt = observedAt;
         }
@@ -93,7 +92,7 @@ async function readSession(file, quotas) {
   for (const [name, observation] of Object.entries(observations)) {
     if ((quotas[name]?.observedAt ?? '') < observation.observedAt) quotas[name] = observation;
   }
-  const model = models.size === 1 ? [...models][0] : null;
+  const model = !usageBeforeModel && models.size === 1 ? [...models][0] : null;
   return {
     skipped,
     session: {
