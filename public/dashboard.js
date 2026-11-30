@@ -1,3 +1,5 @@
+import { origins, providers, windows } from './providers.js';
+
 const el = id => document.getElementById(id);
 const numbers = new Intl.NumberFormat('en-US');
 const compact = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 });
@@ -10,6 +12,11 @@ const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 const pageSize = 8;
 let page = 0;
 let snapshot;
+let visibleSessions = [];
+let preferences = {};
+const filters = ['agent', 'model', 'period', 'project'].map(key => el('filter-' + key));
+
+for (const [id, name] of Object.entries(providers)) el('quota-provider').add(new Option(name, id));
 
 function node(name, text, className) {
   const element = document.createElement(name);
@@ -156,8 +163,113 @@ function renderSources(agents) {
   el('sources').replaceChildren(...rows);
 }
 
+function changeOptions(select, entries) {
+  const previous = select.value;
+  select.replaceChildren(select.options[0], ...entries.map(([value, label]) => new Option(label, value)));
+  if (entries.some(([value]) => value === previous)) select.value = previous;
+}
+
+function updateFilters() {
+  changeOptions(el('filter-agent'), snapshot.agents.map(agent => [agent.id, agent.name]));
+  const available = snapshot.sessions.filter(session => !el('filter-agent').value || session.agent === el('filter-agent').value);
+  const models = [...new Set(available.flatMap(s => (s.modelUsage ?? []).map(entry => entry.model)).filter(Boolean))].sort();
+  const projects = new Map(available.filter(s => s.project).map(s => [s.project.id, s.project.label]));
+  changeOptions(el('filter-model'), models.map(model => [model, model]));
+  changeOptions(el('filter-project'), [...projects.entries()].sort((a, b) => a[1].localeCompare(b[1])));
+}
+
+function renderUsage() {
+  const [agent, model, days, project] = filters.map(select => select.value);
+  const cutoff = new Date(snapshot.scannedAt);
+  if (days) cutoff.setUTCDate(cutoff.getUTCDate() - Number(days) + 1);
+  const from = days ? cutoff.toISOString().slice(0, 10) : null;
+  const through = snapshot.scannedAt.slice(0, 10);
+  visibleSessions = [];
+  for (const session of snapshot.sessions) {
+    const start = session.startedAt.slice(0, 10);
+    if ((agent && session.agent !== agent) || (project && session.project?.id !== project)
+      || (from && (start < from || start > through))) continue;
+    if (!model) {
+      visibleSessions.push(session);
+      continue;
+    }
+    const entry = session.modelUsage?.find(item => item.model === model);
+    if (entry) visibleSessions.push({ ...session, usage: entry.usage, modelUsage: [entry] });
+  }
+  const known = visibleSessions.filter(session => session.usage?.total != null);
+  el('total').textContent = format(known.length ? known.reduce((sum, session) => sum + session.usage.total, 0) : null);
+  el('session-count').textContent = format(visibleSessions.length);
+  el('coverage').textContent = format(known.length) + ' of ' + format(visibleSessions.length) + ' sessions with totals';
+  el('empty-sessions').textContent = filters.some(select => select.value)
+    ? 'No sessions match these filters.' : 'No sessions found. Record a Codex or Claude Code session, then refresh.';
+  el('chart-note').textContent = model
+    ? 'Bars include only usage attributed to the selected model.'
+    : 'Each bar shows recorded totals for sessions that started that day.';
+  page = 0;
+  renderChart({ scannedAt: snapshot.scannedAt, sessions: visibleSessions });
+  renderSessions();
+}
+
+function quotaAmount(value, unit) {
+  if (value == null) return 'Unavailable';
+  return format(value) + (unit === 'percent' ? '%' : ' ' + unit);
+}
+
+function renderQuotas() {
+  const id = el('quota-provider').value;
+  const saved = preferences[id];
+  el('edit-provider').href = '/settings?provider=' + id;
+  const renewal = saved?.renewsAt ? 'Renews ' + dateTime.format(new Date(saved.renewsAt)) + ' UTC' : null;
+  el('selected-plan').textContent = [saved?.plan, saved?.cycle, renewal].filter(Boolean).join(' · ') || 'No subscription configured';
+
+  el('quota-windows').replaceChildren(...Object.entries(windows).map(([key, label]) => {
+    const recorded = snapshot.quotas?.[id]?.[key];
+    const quota = saved?.[key] ?? recorded;
+    const origin = quota?.origin ?? 'unavailable';
+    const section = node('section', '', 'quota-window');
+    const heading = node('div', '', 'quota-heading');
+    const headingText = origin === 'real' && key === 'session' ? '5-hour window' : label;
+    heading.append(node('h3', headingText),
+      node('span', origin === 'real' && snapshot.mode === 'demo' ? 'Synthetic snapshot' : origins[origin], 'origin ' + origin));
+    section.append(heading);
+    const maximum = quota?.allowance ?? (quota?.unit === 'percent' ? 100 : null);
+    if (maximum > 0 && quota.remaining != null) {
+      const meter = document.createElement('meter');
+      meter.max = maximum;
+      meter.value = quota.remaining;
+      meter.className = 'quota-meter ' + origin;
+      meter.setAttribute('aria-label', headingText + ' remaining quota');
+      section.append(meter);
+    }
+
+    const fields = node('dl', '', 'quota-fields');
+    const values = {
+      Allowance: quotaAmount(quota?.allowance, quota?.unit),
+      Remaining: quotaAmount(quota?.remaining, quota?.unit),
+      'Next reset': quota?.resetsAt
+        ? dateTime.format(new Date(quota.resetsAt)) + ' UTC' : 'Unavailable',
+      'Reset credits': format(quota?.resetCredits),
+    };
+    for (const [name, value] of Object.entries(values)) {
+      const row = node('div', '');
+      row.append(node('dt', name), node('dd', value, value === 'Unavailable' ? 'missing' : ''));
+      fields.append(row);
+    }
+    section.append(fields);
+    const expired = quota?.resetsAt && quota.resetsAt <= snapshot.scannedAt;
+    if (origin === 'real') {
+      const observed = dateTime.format(new Date(quota.observedAt)) + ' UTC';
+      section.append(node('p', 'Recorded ' + observed + (expired ? ' · Reset has passed' : ''), 'quota-note'));
+    } else if (expired) {
+      section.append(node('p', 'Reset has passed. Update this quota in settings.', 'quota-note'));
+    }
+    return section;
+  }));
+}
+
 function renderSessions(direction = 0) {
-  const { sessions, agents } = snapshot;
+  const { agents } = snapshot;
+  const sessions = visibleSessions;
   const agentNames = new Map(agents.map(agent => [agent.id, agent.name]));
   const offset = page * pageSize;
   el('empty-sessions').hidden = sessions.length > 0;
@@ -173,6 +285,9 @@ function renderSessions(direction = 0) {
       const value = session.usage?.[field];
       row.append(node('td', format(value), value == null ? 'numeric missing' : 'numeric'));
     }
+    const models = session.modelUsage?.map(entry => entry.model).filter(Boolean) ?? [];
+    row.append(node('td', models.join(', ') || 'Unavailable', 'model-cell'),
+      node('td', session.project?.label ?? 'Unavailable', 'project-cell'));
     return row;
   }));
   el('page-status').textContent = sessions.length
@@ -183,14 +298,11 @@ function renderSessions(direction = 0) {
 }
 
 function render(data) {
-  const known = data.sessions.filter(session => session.usage?.total != null);
-  el('total').textContent = format(known.length ? known.reduce((sum, session) => sum + session.usage.total, 0) : null);
-  el('session-count').textContent = format(data.sessions.length);
-  el('coverage').textContent = format(known.length) + ' of ' + format(data.sessions.length) + ' sessions with totals';
   el('demo').hidden = data.mode !== 'demo';
-  renderChart(data);
+  updateFilters();
+  renderUsage();
   renderSources(data.agents);
-  renderSessions();
+  renderQuotas();
   el('dashboard').hidden = false;
 }
 
@@ -200,10 +312,16 @@ async function refresh() {
   el('error').hidden = true;
   el('scan-status').textContent = 'Reading data…';
   try {
-    const response = await fetch('/api/dashboard', { cache: 'no-store' });
-    if (!response.ok) throw new Error('Could not read dashboard data');
-    snapshot = await response.json();
-    page = 0;
+    const read = async path => {
+      const response = await fetch(path, { cache: 'no-store' });
+      if (!response.ok) throw new Error('Could not read local data');
+      return response.json();
+    };
+    const [data, settings] = await Promise.allSettled([read('/api/dashboard'), read('/api/settings')]);
+    if (data.status !== 'fulfilled') throw data.reason;
+    snapshot = data.value;
+    preferences = settings.status === 'fulfilled' ? settings.value.providers : {};
+    el('quota-error').hidden = settings.status === 'fulfilled';
     render(snapshot);
     el('scan-status').textContent = (snapshot.mode === 'demo' ? 'Demo generated ' : 'Last scanned ')
       + dateTime.format(new Date(snapshot.scannedAt)) + ' UTC';
@@ -219,6 +337,18 @@ async function refresh() {
 }
 
 el('refresh').addEventListener('click', refresh);
+for (const filter of filters) {
+  filter.addEventListener('change', () => {
+    if (filter.id === 'filter-agent') updateFilters();
+    renderUsage();
+  });
+}
+el('clear-filters').addEventListener('click', () => {
+  filters.forEach(filter => { filter.value = ''; });
+  updateFilters();
+  renderUsage();
+});
+el('quota-provider').addEventListener('change', renderQuotas);
 el('previous').addEventListener('click', () => {
   page--;
   renderSessions(-1);
