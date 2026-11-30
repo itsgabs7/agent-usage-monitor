@@ -1,10 +1,13 @@
 # Changelog
 
-## Unreleased
+## [0.2.0] — 2026-11-30
 
-- Added an interactive chart with per-day token totals and coverage.
-- Added a provider limits panel showing which quota fields are unavailable.
-- Refined the dashboard layout and added motion for chart updates, refresh, and pagination with reduced-motion support.
+- Added a Claude Code transcript adapter with deduplicated message usage and per-model counters.
+- Added local Codex 5-hour and weekly quota snapshots with explicit observation times.
+- Added provider settings for subscriptions, session and weekly quotas, renewal times, and reset credits. Stored settings distinguish manual and user-estimated values.
+- Added agent, model, project, and UTC period filters and per-day chart inspection.
+- Refined the dashboard and retained motion for refresh, charts, and pagination with reduced-motion support.
+- Documented Antigravity and Hermes data sources and the adapter contract.
 
 ## [0.1.0] — 2026-11-30
 
@@ -15,3 +18,4 @@
 - Published automated tests and the adapter contract.
 
 [0.1.0]: https://github.com/itsgabs7/agent-usage-monitor/releases/tag/v0.1.0
+[0.2.0]: https://github.com/itsgabs7/agent-usage-monitor/releases/tag/v0.2.0
