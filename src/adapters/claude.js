@@ -16,6 +16,8 @@ function responseUsage(source) {
   return { input: count(input), output, total, cached, reasoning: null };
 }
 
+const usageFields = ['input_tokens', 'output_tokens', 'cache_read_input_tokens', 'cache_creation_input_tokens'];
+
 async function readTranscript(file, id, diagnostics) {
   let startedAt = null;
   let usageAt = null;
@@ -43,16 +45,17 @@ async function readTranscript(file, id, diagnostics) {
       const message = row.message;
       if (message?.model === '<synthetic>' || typeof message?.id !== 'string'
         || !/^msg_[A-Za-z0-9_-]{1,160}$/.test(message.id) || !message.usage) continue;
-      const usage = responseUsage(message.usage);
-      if (!Object.values(usage).some(value => value !== null)) continue;
+      if (!usageFields.some(field => count(message.usage[field]) !== null)) continue;
       const key = message.id;
       const previous = responses.get(key);
       // Streamed content blocks can repeat a response ID. Retain one cumulative response.
-      if (!previous || time >= previous.time) {
-        const merged = Object.fromEntries(Object.entries(usage).map(([field, value]) =>
-          [field, value ?? previous?.usage[field] ?? null]));
-        responses.set(key, { time, model: modelName(message.model) ?? previous?.model ?? null, usage: merged });
-      }
+      const counters = Object.fromEntries(usageFields.map(field => {
+        const values = [count(message.usage[field]), previous?.counters[field]].filter(value => value != null);
+        return [field, values.length ? Math.max(...values) : null];
+      }));
+      const model = modelName(message.model);
+      responses.set(key, { counters, model: !previous || time >= previous.time ? model ?? previous?.model ?? null : previous.model ?? model,
+        time: previous && previous.time > time ? previous.time : time });
       if (!usageAt || time > usageAt) usageAt = time;
     }
   } finally {
@@ -61,9 +64,9 @@ async function readTranscript(file, id, diagnostics) {
   }
   if (!startedAt) return null;
   const groups = new Map();
-  for (const { model, usage } of responses.values()) {
+  for (const { model, counters } of responses.values()) {
     if (!groups.has(model)) groups.set(model, []);
-    groups.get(model).push(usage);
+    groups.get(model).push(responseUsage(counters));
   }
   const modelUsage = Array.from(groups, ([model, records]) => ({ model, usage: sumUsage(records) }));
   return {

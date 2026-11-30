@@ -165,7 +165,9 @@ test('Claude deduplicates streamed blocks, includes cache usage, and splits mode
   const records = [
     { type: 'user', sessionId: firstId, timestamp: date, cwd: '/synthetic/private-project', message: { content: 'SYNTHETIC_PROMPT' } },
     row('msg_synthetic1', 'claude-test-a', 3, 0),
-    row('msg_synthetic1', 'claude-test-a', 3, 5, '2026-01-01T12:01:00Z'),
+    { ...row('msg_synthetic1', 'claude-test-a', 3, 5, '2026-01-01T12:01:00Z'),
+      message: { id: 'msg_synthetic1', usage: { output_tokens: 5 } } },
+    row('msg_synthetic1', 'claude-test-a', 3, 0, '2026-01-01T12:02:00Z'),
     row('msg_synthetic2', 'claude-test-b', 8, 2),
     row('msg_fake', '<synthetic>', 999, 999),
     { ...row('msg_sidechain', 'claude-test-a', 999, 999), isSidechain: true },

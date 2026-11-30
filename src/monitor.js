@@ -3,12 +3,14 @@ import { access, stat } from 'node:fs/promises';
 import { delimiter, join } from 'node:path';
 import { codex } from './adapters/codex.js';
 import { claude } from './adapters/claude.js';
+import { hermes } from './adapters/hermes.js';
+import { integrationInfo } from './diagnostics.js';
 
 const agents = [
   { id: 'codex', name: 'Codex CLI', commands: ['codex'], adapter: codex },
   { id: 'claude', name: 'Claude Code', commands: ['claude'], adapter: claude },
   { id: 'antigravity', name: 'Antigravity', commands: ['antigravity', 'agy'] },
-  { id: 'hermes', name: 'Hermes Agent', commands: ['hermes'] },
+  { id: 'hermes', name: 'Hermes Agent', commands: ['hermes'], adapter: hermes },
 ];
 
 async function onPath(commands, searchPath) {
@@ -35,12 +37,15 @@ export async function collectDashboard({ searchPath = process.env.PATH ?? '', ..
   const results = await Promise.all(agents.map(async ({ id, name, commands, adapter }) => {
     const [detected, data] = await Promise.all([
       onPath(commands, searchPath),
-      adapter?.collect(adapterOptions),
+      adapter?.collect(adapterOptions).catch(() => ({
+        sessions: [], diagnostics: { sourceFound: false, files: 0, skipped: 1 }, issue: 'read_error',
+      })),
     ]);
     const sessions = data?.sessions ?? [];
     const withTotals = sessions.filter(session => session.usage?.total != null).length;
     return {
-      agent: { id, name, detected, integrated: !!adapter, sessions: sessions.length, withTotals, diagnostics: data?.diagnostics ?? null },
+      agent: { id, name, detected, integrated: !!adapter, sessions: sessions.length, withTotals,
+        diagnostics: data?.diagnostics ?? null, integration: integrationInfo(id, data) },
       sessions,
       quotas: data?.quotas,
     };
