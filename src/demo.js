@@ -1,3 +1,5 @@
+import { integrationInfo } from './diagnostics.js';
+
 export function demoDashboard(now = new Date()) {
   // Entirely synthetic. Demo mode does not inspect local files or commands.
   const samples = [
@@ -15,8 +17,8 @@ export function demoDashboard(now = new Date()) {
     const usage = total === null ? null : {
       total, input, output: total - input, cached: Math.round(input * 0.4), reasoning: null,
     };
-    const agent = index % 3 === 1 ? 'claude' : 'codex';
-    const model = agent === 'claude' ? 'claude-demo-model' : 'gpt-demo-model';
+    const agent = index % 3 === 1 ? 'claude' : index % 4 === 3 ? 'hermes' : 'codex';
+    const model = { codex: 'gpt-demo-model', claude: 'claude-demo-model', hermes: 'hermes-demo-model' }[agent];
     const project = index % 4 < 2 ? { id: 'demo-workbench', label: 'Demo Workbench' } : { id: 'demo-sandbox', label: 'Demo Sandbox' };
     return {
       id: 'demo-' + String(index + 1).padStart(4, '0'), agent, startedAt, usageAt: usage ? startedAt : null, usage,
@@ -34,26 +36,28 @@ export function demoDashboard(now = new Date()) {
     sessions,
     quotas: { codex: { session: quota(63, 3), weekly: quota(81, 58) } },
     agents: [
-      ...[['codex', 'Codex CLI'], ['claude', 'Claude Code']].map(([id, name]) => {
+      ...[['codex', 'Codex CLI'], ['claude', 'Claude Code'], ['hermes', 'Hermes Agent']].map(([id, name]) => {
         const rows = sessions.filter(session => session.agent === id);
+        const diagnostics = { sourceFound: true, files: rows.length, skipped: 0 };
         return { id, name, detected: null, integrated: true, sessions: rows.length,
           withTotals: rows.filter(session => session.usage?.total != null).length,
-          diagnostics: { sourceFound: true, files: rows.length, skipped: 0 } };
+          diagnostics, integration: integrationInfo(id, { sessions: rows, diagnostics }, true) };
       }),
-      ...[['antigravity', 'Antigravity'], ['hermes', 'Hermes Agent']].map(([id, name]) =>
-        ({ id, name, detected: null, integrated: false, sessions: 0, withTotals: 0, diagnostics: null })),
+      { id: 'antigravity', name: 'Antigravity', detected: null, integrated: false, sessions: 0,
+        withTotals: 0, diagnostics: null, integration: integrationInfo('antigravity') },
     ],
   };
 }
 
 export function demoSettings() {
+  const upcoming = new Date(Date.now() + 3 * 86_400_000).toISOString();
   return {
     version: 1,
     revision: 0,
     providers: {
       claude: {
-        plan: 'Demo Plan', cycle: 'monthly', renewsAt: null,
-        session: { origin: 'manual', unit: 'percent', allowance: 100, remaining: 58, resetsAt: null, resetCredits: 0 },
+        plan: 'Demo Plan', cycle: 'monthly', renewsAt: upcoming, monthlyCost: 20, currency: 'USD',
+        session: { origin: 'manual', unit: 'percent', allowance: 100, remaining: 58, resetsAt: null, resetCredits: 2, resetExpiresAt: upcoming },
         weekly: { origin: 'estimated', unit: 'percent', allowance: 100, remaining: 75, resetsAt: null, resetCredits: null },
       },
     },

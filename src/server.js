@@ -4,6 +4,8 @@ import { pathToFileURL } from 'node:url';
 import { collectDashboard } from './monitor.js';
 import { demoDashboard } from './demo.js';
 import { createSettingsStore, providers, SettingsError } from './settings.js';
+import { automationPayload, automationRoutes } from './automation-api.js';
+import packageInfo from '../package.json' with { type: 'json' };
 
 const host = '127.0.0.1';
 const assets = new Map([
@@ -12,6 +14,8 @@ const assets = new Map([
   ['/settings', ['settings.html', 'text/html; charset=utf-8']],
   ['/settings.js', ['settings.js', 'text/javascript; charset=utf-8']],
   ['/providers.js', ['providers.js', 'text/javascript; charset=utf-8']],
+  ['/usage.js', ['usage.js', 'text/javascript; charset=utf-8']],
+  ['/i18n.js', ['i18n.js', 'text/javascript; charset=utf-8']],
   ['/style.css', ['style.css', 'text/css; charset=utf-8']],
   ['/favicon.svg', ['favicon.svg', 'image/svg+xml']],
 ]);
@@ -37,6 +41,10 @@ async function settingsBody(request) {
 export function createMonitorServer({ demo = false, collect = collectDashboard, settingsHome } = {}) {
   const settings = createSettingsStore({ demo, home: settingsHome });
   let pending;
+  const scan = () => {
+    pending ??= Promise.resolve().then(() => demo ? demoDashboard() : collect()).finally(() => { pending = undefined; });
+    return pending;
+  };
   const server = createServer(async (request, response) => {
     response.setHeader('Cache-Control', 'no-store');
     response.setHeader('X-Content-Type-Options', 'nosniff');
@@ -47,6 +55,7 @@ export function createMonitorServer({ demo = false, collect = collectDashboard, 
       response.writeHead(status, { 'Content-Type': type });
       response.end(content);
     };
+    const json = value => send(200, JSON.stringify(value), 'application/json; charset=utf-8');
 
     const port = server.address()?.port;
     const hosts = port === 80 ? [host, 'localhost', host + ':80', 'localhost:80'] : [host + ':' + port, 'localhost:' + port];
@@ -58,26 +67,32 @@ export function createMonitorServer({ demo = false, collect = collectDashboard, 
       return send(403, 'Access is restricted to the local dashboard.');
     }
 
-    const path = request.url.split('?', 1)[0];
+    const separator = request.url.indexOf('?');
+    const path = separator < 0 ? request.url : request.url.slice(0, separator);
     const settingsId = providers.find(id => path === '/api/settings/' + id);
-    const updateSettings = request.method === 'PUT' && settingsId;
+    const preferencesPath = path === '/api/settings/preferences';
+    const updateSettings = request.method === 'PUT' && (settingsId || preferencesPath);
     if (request.method !== 'GET' && !updateSettings) {
-      response.setHeader('Allow', settingsId ? 'PUT' : 'GET');
+      response.setHeader('Allow', settingsId || preferencesPath ? 'PUT' : 'GET');
       return send(405, 'Method not allowed.');
     }
 
     try {
       if (updateSettings) {
-        const updated = await settings.update(settingsId, await settingsBody(request));
-        return send(200, JSON.stringify(updated), 'application/json; charset=utf-8');
+        const body = await settingsBody(request);
+        return json(await (preferencesPath ? settings.updatePreferences(body) : settings.update(settingsId, body)));
       }
       if (path === '/api/settings') {
         const data = await settings.read();
-        return send(200, JSON.stringify({ ...data, mode: demo ? 'demo' : 'local' }), 'application/json; charset=utf-8');
+        return json({ ...data, mode: demo ? 'demo' : 'local' });
       }
       if (path === '/api/dashboard') {
-        pending ??= Promise.resolve().then(() => demo ? demoDashboard() : collect()).finally(() => { pending = undefined; });
-        return send(200, JSON.stringify(await pending), 'application/json; charset=utf-8');
+        return json(await scan());
+      }
+      if (path === '/api/health') return json({ status: 'ok', version: packageInfo.version, mode: demo ? 'demo' : 'local' });
+      if (automationRoutes.has(path)) {
+        const query = new URLSearchParams(separator < 0 ? '' : request.url.slice(separator + 1));
+        return json(await automationPayload(path, query, await scan(), settings));
       }
       const asset = assets.get(path);
       if (!asset) return send(404, 'Not found.');

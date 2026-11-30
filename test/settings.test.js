@@ -68,3 +68,21 @@ test('keeps a malformed file intact and isolates demo writes', async t => {
   assert.equal((await demo.read()).providers.claude.plan, manual.plan);
   assert.equal(await readFile(file, 'utf8'), 'synthetic corrupt file');
 });
+
+test('stores optional costs, credit expiry and dashboard preferences alongside old settings', async t => {
+  const home = await sandbox(t);
+  const store = createSettingsStore({ home });
+  await store.update('codex', { revision: 0, provider: manual });
+  await store.updatePreferences({ revision: 1, preferences: { language: 'pt-BR', refreshSeconds: 60 } });
+  await store.update('claude', { revision: 2, provider: { monthlyCost: 0, currency: 'BRL',
+    session: { ...manual.session, resetExpiresAt: now } } });
+  const data = await createSettingsStore({ home }).read();
+  assert.deepEqual(data.providers.codex, manual);
+  assert.deepEqual(data.preferences, { language: 'pt-BR', refreshSeconds: 60 });
+  assert.equal(data.providers.claude.monthlyCost, 0);
+  assert.equal(data.providers.claude.currency, 'BRL');
+  assert.equal(data.providers.claude.session.resetExpiresAt, now);
+  assert.throws(() => validateProvider({ monthlyCost: 42 }), /both/);
+  assert.throws(() => validateProvider({ monthlyCost: 42, currency: 'ZZZ' }), /currency/);
+  assert.throws(() => store.updatePreferences({ revision: 3, preferences: { language: 'en', refreshSeconds: 1 } }), /interval/);
+});
