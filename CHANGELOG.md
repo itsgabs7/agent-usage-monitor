@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Added an interactive chart with per-day token totals and coverage.
+- Added a provider limits panel showing which quota fields are unavailable.
+- Refined the dashboard layout and added motion for chart updates, refresh, and pagination with reduced-motion support.
+
 ## [0.1.0] — 2026-11-30
 
 - Added a local dashboard with recorded token totals, a 14-day history chart, and paginated sessions.

@@ -32,7 +32,7 @@ Demo mode reads neither agent logs nor executable paths.
 
 - Recorded Codex sessions and reported token totals, with input and output counters when available.
 - The number of sessions with token totals, log read issues, and availability of agent commands.
-- A 14-day chart grouped by UTC session start date. Each bar counts the latest recorded cumulative totals for sessions that started on that date.
+- An interactive 14-day chart grouped by UTC session start date. Select a day to see its recorded tokens and session coverage.
 - Paginated session history, manual rescanning, and a responsive dashboard.
 
 | Agent | Command detection on PATH | Usage adapter |
@@ -47,7 +47,7 @@ Demo mode reads neither agent logs nor executable paths.
 - The Codex adapter reads uncompressed `rollout-*.jsonl` files in `sessions` and `archived_sessions` under the Codex home. It expects session metadata and the Codex `token_count` event format. Future format changes and logs in other locations may reduce coverage.
 - The collector keeps the latest usable cumulative snapshot in each log and deduplicates copies of the same session. Missing counters stay unavailable. A recorded zero is displayed as zero.
 - The all-time token total reflects the available snapshots for local sessions. Sessions can span days, and the chart attributes each whole snapshot to its session start date. These figures do not represent a billing ledger or exact daily consumption. Forked sessions may carry inherited counters.
-- Provider quotas, costs, and live service availability are outside the current integration. Command detection checks only the server process's PATH, so GUI-only installations and unlisted binaries can be missed.
+- The provider limits panel marks quota allowances, remaining usage, and reset times as unavailable. Costs and live service availability are outside the current integration. Command detection checks only the server process's PATH, so GUI-only installations and unlisted binaries can be missed.
 - Refresh rescans local files. The scan may take longer with large histories. The monitor has no database, background polling, or remote access.
 
 ## Architecture and adapters

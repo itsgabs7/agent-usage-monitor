@@ -12,7 +12,7 @@
   <header class="topbar">
     <div class="shell topbar-inner">
       <a class="brand" href="/"><img src="/favicon.svg" width="32" height="32" alt="">Agent Usage Monitor</a>
-      <span class="local"><span class="dot"></span>Local dashboard</span>
+      <span class="local"><span class="dot"></span>On this device</span>
     </div>
   </header>
   <main class="shell">
@@ -21,36 +21,60 @@
         <h1>Usage overview</h1>
         <p>Session history and token usage from local agent logs.</p>
       </div>
-      <button type="button" id="refresh" class="primary">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2 6m2-11v5h-5"/></svg>
-        Refresh data
-      </button>
+      <div class="scan-controls">
+        <button type="button" id="refresh" class="primary">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2 6m2-11v5h-5"/></svg>
+          <span id="refresh-label">Refresh data</span>
+        </button>
+        <p id="scan-status" class="scan-status" role="status">Reading local data…</p>
+      </div>
     </div>
-    <p id="scan-status" class="scan-status" role="status">Reading local data…</p>
     <p id="error" class="notice error" role="alert" hidden></p>
     <div id="dashboard" hidden>
       <p id="demo" class="notice" hidden><strong>Synthetic demo.</strong> Local files and installations are excluded.</p>
-      <dl class="summary">
-        <div><dt>Recorded tokens</dt><dd id="total"></dd><dd class="metric-note" id="coverage"></dd></div>
-        <div><dt>Recorded sessions</dt><dd id="session-count"></dd><dd class="metric-note">Across integrated sources</dd></div>
-        <div><dt>Provider quotas</dt><dd class="unavailable">Unavailable</dd><dd class="metric-note">Live quota data is unsupported</dd></div>
-      </dl>
-
       <div class="overview-grid">
         <section class="panel chart-panel" aria-labelledby="chart-heading">
+          <dl class="summary">
+            <div><dt>Recorded tokens</dt><dd id="total"></dd><dd class="metric-note" id="coverage"></dd></div>
+            <div><dt>Recorded sessions</dt><dd id="session-count"></dd><dd class="metric-note">Across local logs</dd></div>
+          </dl>
           <div class="panel-heading">
             <div><h2 id="chart-heading">Token history</h2><p>By session start date · last 14 days (UTC)</p></div>
-            <span class="legend"><span></span>Recorded tokens</span>
           </div>
           <div id="chart" class="plot"></div>
+          <div id="chart-inspector" class="chart-inspector" hidden>
+            <label for="chart-day" class="visually-hidden">Inspect a date on the chart</label>
+            <select id="chart-day"></select>
+            <p id="chart-detail" role="status"></p>
+          </div>
           <p class="panel-note" id="chart-note">Each bar uses the latest total from sessions that started that day.</p>
         </section>
-        <section class="panel sources-panel" aria-labelledby="sources-heading">
-          <div class="panel-heading"><div><h2 id="sources-heading">Agent sources</h2><p>Log coverage and command detection</p></div></div>
-          <ul id="sources" class="sources"></ul>
+        <section class="panel limits-panel" aria-labelledby="limits-heading">
+          <div class="panel-heading"><h2 id="limits-heading">Provider limits</h2><span class="limit-status">Unavailable</span></div>
+          <div class="quota-path" role="img" aria-label="Session logs are a local data source. A live provider quota source is unavailable.">
+            <span class="path-node connected" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><path d="M4 8h16M4 12h16M4 16h9"/><path d="M16 16l2 2 3-4"/></svg>
+              Session logs
+            </span>
+            <span class="quota-link" aria-hidden="true"><span></span><svg viewBox="0 0 24 24"><path d="m9 15 6-6m-8 1-2 2a4 4 0 0 0 6 6l2-2m-2-8 2-2a4 4 0 0 1 6 6l-2 2"/></svg><span></span></span>
+            <span class="path-node" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="14" rx="2"/><path d="M8 14v2m4-4v4m4-7v7"/></svg>
+              Provider quota
+            </span>
+          </div>
+          <dl class="quota-fields">
+            <div><dt>Allowance</dt><dd><span aria-hidden="true">—</span><span class="visually-hidden">Unavailable</span></dd></div>
+            <div><dt>Remaining</dt><dd><span aria-hidden="true">—</span><span class="visually-hidden">Unavailable</span></dd></div>
+            <div><dt>Next reset</dt><dd><span aria-hidden="true">—</span><span class="visually-hidden">Unavailable</span></dd></div>
+          </dl>
+          <p class="quota-note">The quota source for Codex CLI is unsupported. Use the agent’s own usage view to check your limits.</p>
         </section>
       </div>
 
+      <section class="sources-panel" aria-labelledby="sources-heading">
+        <div class="panel-heading"><h2 id="sources-heading">Agent sources</h2></div>
+        <ul id="sources" class="sources"></ul>
+      </section>
       <section class="panel sessions-panel" aria-labelledby="sessions-heading">
         <div class="panel-heading"><div><h2 id="sessions-heading">Session history</h2><p>Newest starts first · dates shown in UTC</p></div></div>
         <p id="empty-sessions" class="empty" hidden>No sessions found. Run Codex CLI and refresh after a session is recorded.</p>
