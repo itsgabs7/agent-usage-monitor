@@ -1,0 +1,52 @@
+import { constants } from 'node:fs';
+import { access, stat } from 'node:fs/promises';
+import { delimiter, join } from 'node:path';
+import { codex } from './adapters/codex.js';
+
+const agents = [
+  { id: 'codex', name: 'Codex CLI', commands: ['codex'], adapter: codex },
+  { id: 'claude', name: 'Claude Code', commands: ['claude'] },
+  { id: 'antigravity', name: 'Antigravity', commands: ['antigravity', 'agy'] },
+  { id: 'hermes', name: 'Hermes Agent', commands: ['hermes'] },
+];
+
+async function onPath(commands, searchPath) {
+  const windows = process.platform === 'win32';
+  const extensions = windows ? ['.exe', '.cmd', '.bat', '.com', '.ps1'] : [''];
+  for (const directory of searchPath.split(delimiter).filter(Boolean)) {
+    for (const command of commands) {
+      for (const extension of extensions) {
+        const target = join(directory.replace(/^"|"$/g, ''), command + extension);
+        try {
+          if (!(await stat(target)).isFile()) continue;
+          await access(target, windows ? constants.F_OK : constants.X_OK);
+          return true;
+        } catch {
+          // No usable command at this path.
+        }
+      }
+    }
+  }
+  return false;
+}
+
+export async function collectDashboard({ searchPath = process.env.PATH ?? '', ...adapterOptions } = {}) {
+  const results = await Promise.all(agents.map(async ({ id, name, commands, adapter }) => {
+    const [detected, data] = await Promise.all([
+      onPath(commands, searchPath),
+      adapter?.collect(adapterOptions),
+    ]);
+    const sessions = data?.sessions ?? [];
+    const withTotals = sessions.filter(session => session.usage?.total != null).length;
+    return {
+      agent: { id, name, detected, integrated: !!adapter, sessions: sessions.length, withTotals, diagnostics: data?.diagnostics ?? null },
+      sessions,
+    };
+  }));
+  return {
+    mode: 'local',
+    scannedAt: new Date().toISOString(),
+    agents: results.map(result => result.agent),
+    sessions: results.flatMap(result => result.sessions).sort((a, b) => b.startedAt.localeCompare(a.startedAt)),
+  };
+}

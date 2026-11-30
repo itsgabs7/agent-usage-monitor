@@ -1,0 +1,16 @@
+{
+  "name": "agent-usage-monitor",
+  "version": "0.1.0",
+  "description": "Open-source, local-first usage monitoring for AI coding agents.",
+  "type": "module",
+  "license": "MIT",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "start": "node src/server.js",
+    "demo": "node src/server.js --demo",
+    "test": "node --test",
+    "check": "node scripts/check.js"
+  },
+  "files": ["src", "public", "scripts", "test", "docs", "CONTRIBUTING.md", "SECURITY.md", "ROADMAP.md", "CHANGELOG.md"],
+  "repository": "https://github.com/itsgabs7/agent-usage-monitor"
+}

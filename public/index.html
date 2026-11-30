@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Agent Usage Monitor</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/dashboard.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="shell topbar-inner">
+      <a class="brand" href="/"><img src="/favicon.svg" width="32" height="32" alt="">Agent Usage Monitor</a>
+      <span class="local"><span class="dot"></span>Local dashboard</span>
+    </div>
+  </header>
+  <main class="shell">
+    <div class="intro">
+      <div>
+        <h1>Usage overview</h1>
+        <p>Session history and token usage from local agent logs.</p>
+      </div>
+      <button type="button" id="refresh" class="primary">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2 6m2-11v5h-5"/></svg>
+        Refresh data
+      </button>
+    </div>
+    <p id="scan-status" class="scan-status" role="status">Reading local data…</p>
+    <p id="error" class="notice error" role="alert" hidden></p>
+    <div id="dashboard" hidden>
+      <p id="demo" class="notice" hidden><strong>Synthetic demo.</strong> Local files and installations are excluded.</p>
+      <dl class="summary">
+        <div><dt>Recorded tokens</dt><dd id="total"></dd><dd class="metric-note" id="coverage"></dd></div>
+        <div><dt>Recorded sessions</dt><dd id="session-count"></dd><dd class="metric-note">Across integrated sources</dd></div>
+        <div><dt>Provider quotas</dt><dd class="unavailable">Unavailable</dd><dd class="metric-note">Live quota data is unsupported</dd></div>
+      </dl>
+
+      <div class="overview-grid">
+        <section class="panel chart-panel" aria-labelledby="chart-heading">
+          <div class="panel-heading">
+            <div><h2 id="chart-heading">Token history</h2><p>By session start date · last 14 days (UTC)</p></div>
+            <span class="legend"><span></span>Recorded tokens</span>
+          </div>
+          <div id="chart" class="plot"></div>
+          <p class="panel-note" id="chart-note">Each bar uses the latest total from sessions that started that day.</p>
+        </section>
+        <section class="panel sources-panel" aria-labelledby="sources-heading">
+          <div class="panel-heading"><div><h2 id="sources-heading">Agent sources</h2><p>Log coverage and command detection</p></div></div>
+          <ul id="sources" class="sources"></ul>
+        </section>
+      </div>
+
+      <section class="panel sessions-panel" aria-labelledby="sessions-heading">
+        <div class="panel-heading"><div><h2 id="sessions-heading">Session history</h2><p>Newest starts first · dates shown in UTC</p></div></div>
+        <p id="empty-sessions" class="empty" hidden>No sessions found. Run Codex CLI and refresh after a session is recorded.</p>
+        <p id="scroll-hint" class="scroll-hint">Scroll the table to see all counters.</p>
+        <div id="session-table" class="table-wrap" tabindex="0" role="region" aria-label="Session history table" aria-describedby="scroll-hint">
+          <table>
+            <thead><tr><th scope="col">Session</th><th scope="col">Started (UTC)</th><th scope="col">Total tokens</th><th scope="col">Input</th><th scope="col">Output</th></tr></thead>
+            <tbody id="sessions"></tbody>
+          </table>
+        </div>
+        <div id="pager" class="pager">
+          <span id="page-status" role="status"></span>
+          <div><button type="button" id="previous">Previous</button><button type="button" id="next">Next</button></div>
+        </div>
+      </section>
+      <footer>Agent Usage Monitor <span>·</span> Data stays on this device</footer>
+    </div>
+  </main>
+</body>
+</html>
