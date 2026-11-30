@@ -2,10 +2,11 @@ import { constants } from 'node:fs';
 import { access, stat } from 'node:fs/promises';
 import { delimiter, join } from 'node:path';
 import { codex } from './adapters/codex.js';
+import { claude } from './adapters/claude.js';
 
 const agents = [
   { id: 'codex', name: 'Codex CLI', commands: ['codex'], adapter: codex },
-  { id: 'claude', name: 'Claude Code', commands: ['claude'] },
+  { id: 'claude', name: 'Claude Code', commands: ['claude'], adapter: claude },
   { id: 'antigravity', name: 'Antigravity', commands: ['antigravity', 'agy'] },
   { id: 'hermes', name: 'Hermes Agent', commands: ['hermes'] },
 ];
@@ -41,6 +42,7 @@ export async function collectDashboard({ searchPath = process.env.PATH ?? '', ..
     return {
       agent: { id, name, detected, integrated: !!adapter, sessions: sessions.length, withTotals, diagnostics: data?.diagnostics ?? null },
       sessions,
+      quotas: data?.quotas,
     };
   }));
   return {
@@ -48,5 +50,6 @@ export async function collectDashboard({ searchPath = process.env.PATH ?? '', ..
     scannedAt: new Date().toISOString(),
     agents: results.map(result => result.agent),
     sessions: results.flatMap(result => result.sessions).sort((a, b) => b.startedAt.localeCompare(a.startedAt)),
+    quotas: Object.fromEntries(results.filter(result => result.quotas).map(result => [result.agent.id, result.quotas])),
   };
 }
