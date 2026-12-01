@@ -5,7 +5,7 @@ import { alertDefaults, evaluateAlerts } from './alerts.js';
 
 export const automationRoutes = new Set(['/api/agents', '/api/usage', '/api/projects', '/api/quotas', '/api/recommendation', '/api/alerts', '/api/compact']);
 
-function filters(query, agents) {
+export function filters(query, agents) {
   const names = ['agent', 'model', 'project', 'days', 'since', 'until'];
   const seen = new Set();
   for (const [key, value] of query) {

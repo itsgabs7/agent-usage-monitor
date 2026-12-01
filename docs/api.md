@@ -9,6 +9,8 @@ All routes are served on `http://127.0.0.1:4177` by default. Change `PORT` befor
 | GET | `/api/health` | `{ status, version, mode }`. Checks the HTTP process and does not scan provider files. |
 | GET | `/api/agents` | `{ mode, scannedAt, agents }`. Includes command detection, per-agent source, availability, latest dated record, and counts. |
 | GET | `/api/usage` | `{ mode, scannedAt, summary, comparisons, sessions }`. Accepts the filters below. |
+| GET | `/api/overview` | Aggregate dashboard data, a 14-day UTC trend, one comparison, filter options, agent states, and recorded quotas. |
+| GET | `/api/sessions` | `{ mode, scannedAt, snapshot, page, limit, total, sessions }`. Returns one bounded page. |
 | GET | `/api/quotas` | `{ mode, scannedAt, quotas }`. Each provider has its configured subscription and effective session and weekly windows. |
 | GET | `/api/projects` | `{ mode, scannedAt, projects }`. Lists pseudonymous projects with recorded totals and coverage. |
 | GET | `/api/recommendation` | `{ mode, scannedAt, recommendations }`. Lists rules that fired and their basis. |
@@ -16,6 +18,17 @@ All routes are served on `http://127.0.0.1:4177` by default. Change `PORT` befor
 | GET | `/api/compact` | `{ mode, scannedAt, nativeEnabled, agents, quotas, alerts }`. One compact payload for the Windows tray. |
 
 The existing `GET /api/dashboard` continues to return the combined agent, session, and recorded-quota fields. `mode` is `local` or `demo`. Every record in demo mode is synthetic. `scannedAt` is the time of collection. `integration.lastDataAt` is the newest available event timestamp in the selected local source, which can be older than the scan. The timestamps do not indicate upstream service availability.
+
+### Paginated dashboard reads
+
+Both routes accept the usage filters below. Start with `/api/overview?group=agent` to refresh the local scan, then pass its `snapshot` to subsequent requests for consistent counts and pages. The comparison `group` is `agent` (default), `model`, or `project`. `totalSessions` counts all sessions before filters, and `summary.sessions` and `/api/sessions.total` count filtered sessions.
+
+```sh
+snapshot=$(curl -fsS 'http://127.0.0.1:4177/api/overview?days=14' | jq -r '.snapshot')
+curl -fsS "http://127.0.0.1:4177/api/sessions?snapshot=$snapshot&days=14&page=1&limit=8"
+```
+
+`page` starts at 1. `limit` defaults to 8 and accepts 1 through 100. Pages preserve collector order (newest session first), and a page past the end returns an empty array with the same total. A request without a snapshot performs a fresh scan. The server holds the two most recent snapshots in memory, and an expired or unknown snapshot returns HTTP 409. Obtain a fresh overview and retry. Aggregate responses contain no individual sessions. Model and project options, and comparisons for those dimensions, grow with the number of distinct labels. The original `/api/dashboard` and `/api/usage` remain available with their original, unpaginated response shapes.
 
 ### Usage filters
 

@@ -19,7 +19,7 @@ try {
   assert.match(String(notice), /Agent Usage Monitor/);
   const base = 'http://127.0.0.1:' + port;
   for (const path of ['/', '/settings', '/api/dashboard', '/api/settings', '/api/agents',
-    '/api/usage', '/api/quotas', '/api/projects', '/api/recommendation', '/api/health', '/api/alerts', '/api/compact']) {
+    '/api/usage', '/api/overview', '/api/sessions', '/api/quotas', '/api/projects', '/api/recommendation', '/api/health', '/api/alerts', '/api/compact']) {
     assert.equal((await fetch(base + path, { signal: timeout })).status, 200, path);
   }
   console.log('Synthetic CLI and loopback HTTP smoke checks passed.');

@@ -3,6 +3,7 @@ import { once } from 'node:events';
 import { request } from 'node:http';
 import { test } from 'node:test';
 import { createMonitorServer } from '../src/server.js';
+import { demoDashboard } from '../src/demo.js';
 
 async function listen(t, options, observeRequest) {
   const server = createMonitorServer(options);
@@ -28,6 +29,52 @@ test('serves the dashboard and synthetic API without running the local collector
   assert.equal(dashboard.mode, 'demo');
   assert.ok(dashboard.sessions.length > 0);
   assert.ok(dashboard.sessions.every(s => s.id.startsWith('demo-')));
+});
+
+test('serves aggregates and bounded filtered pages from the same scan while preserving legacy usage', async t => {
+  let scans = 0;
+  const data = demoDashboard(new Date('2026-11-24T12:00:00Z'));
+  const base = await listen(t, { collect: () => { scans++; return data; } });
+  const get = async path => {
+    const result = await fetch(base + path);
+    assert.equal(result.status, 200, path);
+    return result.json();
+  };
+  const criteria = 'agent=codex&model=gpt-demo-model&days=14';
+  const overview = await get('/api/overview?group=project&' + criteria);
+  assert.equal(overview.sessions, undefined);
+  assert.equal(overview.totalSessions, data.sessions.length);
+  assert.equal(overview.trend.length, 14);
+  assert.ok(overview.trend.some(day => !day.known && day.total === null));
+  assert.ok(overview.filters.models.includes('gpt-demo-model'));
+  const pageUrl = '/api/sessions?snapshot=' + overview.snapshot + '&limit=1&' + criteria;
+  const first = await get(pageUrl);
+  const second = await get(pageUrl + '&page=2');
+  assert.equal(first.sessions.length, 1);
+  assert.equal(second.sessions.length, 1);
+  assert.equal(scans, 1);
+  const legacy = await get('/api/usage?' + criteria);
+  assert.deepEqual(overview.summary, legacy.summary);
+  assert.deepEqual(overview.comparison, legacy.comparisons.project);
+  assert.equal(first.total, legacy.sessions.length);
+  assert.deepEqual([...first.sessions, ...second.sessions], legacy.sessions.slice(0, 2));
+  assert.equal((await get(pageUrl + '&page=500')).sessions.length, 0);
+  assert.equal((await fetch(base + '/api/sessions?limit=101')).status, 400);
+  assert.equal((await fetch(base + pageUrl + '&limit=2')).status, 400);
+  assert.equal((await fetch(base + '/api/overview?group=bogus')).status, 400);
+  await get('/api/overview');
+  assert.equal((await fetch(base + pageUrl)).status, 200);
+  await get('/api/overview');
+  assert.equal((await fetch(base + pageUrl)).status, 409);
+});
+
+test('represents absence of measured usage explicitly in the overview', async t => {
+  const base = await listen(t, { collect: () => ({
+    mode: 'local', scannedAt: '2026-11-24T12:00:00Z', sessions: [], agents: [], quotas: {},
+  }) });
+  const overview = await (await fetch(base + '/api/overview')).json();
+  assert.deepEqual(overview.summary, { sessions: 0, withTotals: 0, tokens: null });
+  assert.ok(overview.trend.every(day => day.total === null));
 });
 
 test('rejects foreign host, cross-origin requests, unlisted files and unsupported methods', async t => {

@@ -1,27 +1,47 @@
-export function selectUsage(sessions, scannedAt, { agent, model, days, project, since, until } = {}) {
+function* matchingUsage(sessions, scannedAt, { agent, model, days, project, since, until } = {}) {
   const cutoff = new Date(scannedAt);
   if (days) cutoff.setUTCDate(cutoff.getUTCDate() - Number(days) + 1);
   const from = days ? cutoff.toISOString().slice(0, 10) : since;
   const through = days ? scannedAt.slice(0, 10) : until;
-  const selected = [];
   for (const row of sessions) {
     const start = row.startedAt.slice(0, 10);
     if ((agent && row.agent !== agent) || (project && row.project?.id !== project)
       || (from && start < from) || (through && start > through)) continue;
     if (!model) {
-      selected.push(row);
+      yield row;
       continue;
     }
     const entry = row.modelUsage?.find(item => item.model === model);
-    if (entry) selected.push({ ...row, usage: entry.usage, modelUsage: [entry] });
+    if (entry) yield { ...row, usage: entry.usage, modelUsage: [entry] };
   }
-  return selected;
+}
+
+export function selectUsage(sessions, scannedAt, filters) {
+  return [...matchingUsage(sessions, scannedAt, filters)];
+}
+
+export function paginateUsage(sessions, scannedAt, filters, offset, limit) {
+  if (!Object.keys(filters).length) return { total: sessions.length, sessions: sessions.slice(offset, offset + limit) };
+  const page = [];
+  let total = 0;
+  for (const row of matchingUsage(sessions, scannedAt, filters)) {
+    if (total >= offset && page.length < limit) page.push(row);
+    total++;
+  }
+  return { total, sessions: page };
 }
 
 export function summarize(sessions) {
-  const measured = sessions.filter(session => session.usage?.total != null);
-  return { sessions: sessions.length, withTotals: measured.length,
-    tokens: measured.length ? measured.reduce((sum, session) => sum + session.usage.total, 0) : null };
+  const summary = { sessions: 0, withTotals: 0, tokens: null };
+  for (const session of sessions) recordUsage(summary, session.usage);
+  return summary;
+}
+
+function recordUsage(summary, usage) {
+  summary.sessions++;
+  if (usage?.total == null) return;
+  summary.withTotals++;
+  summary.tokens = (summary.tokens ?? 0) + usage.total;
 }
 
 export function compareUsage(sessions, dimension) {
@@ -35,10 +55,9 @@ export function compareUsage(sessions, dimension) {
         usage: row.usage,
       }];
     for (const entry of entries) {
-      if (!groups.has(entry.id)) groups.set(entry.id, { id: entry.id, label: entry.label, rows: [] });
-      groups.get(entry.id).rows.push(entry);
+      if (!groups.has(entry.id)) groups.set(entry.id, { id: entry.id, label: entry.label, sessions: 0, withTotals: 0, tokens: null });
+      recordUsage(groups.get(entry.id), entry.usage);
     }
   }
-  return [...groups.values()].map(({ id, label, rows }) => ({ id, label, ...summarize(rows) }))
-    .sort((a, b) => (b.tokens ?? -1) - (a.tokens ?? -1) || (a.id ?? '').localeCompare(b.id ?? ''));
+  return [...groups.values()].sort((a, b) => (b.tokens ?? -1) - (a.tokens ?? -1) || (a.id ?? '').localeCompare(b.id ?? ''));
 }

@@ -1,6 +1,5 @@
 import { origins, providers, windows } from './providers.js';
 import { captureTranslations, language, setLanguage, t } from './i18n.js';
-import { compareUsage, selectUsage, summarize } from './usage.js';
 
 const el = id => document.getElementById(id);
 let numbers, compact, dateTime, dayLabel;
@@ -20,7 +19,9 @@ const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 const pageSize = 8;
 let page = 0;
 let snapshot;
-let visibleSessions = [];
+let detailPage;
+let interaction = 0;
+let selecting = false;
 let preferences = {};
 let refreshSeconds = 0;
 let timer;
@@ -50,27 +51,9 @@ function animateUpdate(element, distance, duration) {
   }
 }
 
-function renderChart({ scannedAt, sessions }) {
+function renderChart(trend) {
   const chart = el('chart');
-  const days = new Map();
-  const date = new Date(scannedAt);
-  date.setUTCDate(date.getUTCDate() - 13);
-  for (let index = 0; index < 14; index++) {
-    days.set(date.toISOString().slice(0, 10), { label: dayLabel.format(date), total: 0, known: 0, missing: 0 });
-    date.setUTCDate(date.getUTCDate() + 1);
-  }
-  for (const session of sessions) {
-    const day = days.get(session.startedAt.slice(0, 10));
-    if (!day) continue;
-    if (session.usage?.total != null) {
-      day.total += session.usage.total;
-      day.known++;
-    } else {
-      day.missing++;
-    }
-  }
-
-  const plotted = [...days.values()];
+  const plotted = trend.map(day => ({ ...day, label: dayLabel.format(new Date(day.date)) }));
   const anyKnown = plotted.some(day => day.known);
   el('chart-note').hidden = !anyKnown;
   const inspector = el('chart-inspector');
@@ -142,9 +125,15 @@ function renderChart({ scannedAt, sessions }) {
 
 function renderSources(agents, alerts) {
   const states = {
-    ready: 'Totals available', partial: 'Partial totals', missing: 'No log folders', empty: 'No sessions', no_usage: 'No token totals',
+    ready: 'Totals available', partial: 'Partial totals', missing: 'Source missing', empty: 'No sessions', no_usage: 'No token totals',
     read_error: 'Read issue', unsupported: 'Unsupported source', schema_incompatible: 'Unsupported SQLite schema',
     runtime_unavailable: 'SQLite runtime unavailable', path_not_regular: 'Database path is not a regular file',
+  };
+  const setup = {
+    codex: 'Run a Codex session on this system. For a custom location, set CODEX_HOME and restart the monitor.',
+    claude: 'Run a Claude Code session on this system. For a custom location, set CLAUDE_CONFIG_DIR and restart the monitor.',
+    hermes: 'Run a Hermes session on this system. If state.db lives elsewhere, set HERMES_HOME and restart the monitor.',
+    antigravity: 'Use manual quotas in Settings. The optional status line prototype is awaiting real-installation validation.',
   };
   const stale = new Set(alerts.filter(alert => alert.kind === 'stale').map(alert => alert.agent));
   const rows = agents.map(agent => {
@@ -166,8 +155,20 @@ function renderSources(agents, alerts) {
       text.append(node('p', t('Source: {source}', { source: t(data.source) }), 'source-detail'),
         node('p', data.lastDataAt ? t('Last record {at} UTC', { at: date(data.lastDataAt) }) : t('No dated record found'), 'source-detail'));
     }
-    if (stale.has(agent.id)) text.append(node('p', t('Usage records may be stale.'), 'source-detail stale'));
-    row.append(prompt, text, node('span', t(states[data?.state] ?? 'Detection only'), hasData ? 'source-status has-data' : 'source-status'));
+    const outdated = stale.has(agent.id);
+    if (snapshot.mode !== 'demo' && !['ready', 'partial'].includes(data?.state)) {
+      const hint = data?.state === 'schema_incompatible'
+        ? 'Update the monitor or report the incompatible schema with the sanitized diagnostics.'
+        : data?.state === 'runtime_unavailable'
+          ? 'Restart the monitor with Node.js 22.13 or later.'
+          : data?.state === 'read_error' || data?.state === 'path_not_regular'
+            ? 'Check that the source is readable by the account running the monitor.'
+            : setup[agent.id];
+      if (hint) text.append(node('p', t(hint), 'source-detail source-action'));
+    }
+    if (outdated) text.append(node('p', t('Refresh after the agent writes a new local record.'), 'source-detail stale'));
+    const badge = t(outdated ? 'Stale records' : states[data?.state] ?? 'Detection only');
+    row.append(prompt, text, node('span', badge, outdated ? 'source-status stale' : hasData ? 'source-status has-data' : 'source-status'));
     return row;
   });
   el('sources').replaceChildren(...rows);
@@ -181,28 +182,23 @@ function changeOptions(select, entries) {
 
 function updateFilters() {
   changeOptions(el('filter-agent'), snapshot.agents.map(agent => [agent.id, agent.name]));
-  const available = snapshot.sessions.filter(session => !el('filter-agent').value || session.agent === el('filter-agent').value);
-  const models = [...new Set(available.flatMap(s => (s.modelUsage ?? []).map(entry => entry.model)).filter(Boolean))].sort();
-  const projects = new Map(available.filter(s => s.project).map(s => [s.project.id, projectLabel(s.project.label)]));
-  changeOptions(el('filter-model'), models.map(model => [model, model]));
-  changeOptions(el('filter-project'), [...projects.entries()].sort((a, b) => a[1].localeCompare(b[1])));
+  changeOptions(el('filter-model'), snapshot.filters.models.map(model => [model, model]));
+  changeOptions(el('filter-project'), snapshot.filters.projects.map(([id, label]) => [id, projectLabel(label)]));
 }
 
-function renderUsage(preservePage = false) {
-  const [agent, model, days, project] = filters.map(select => select.value);
-  visibleSessions = selectUsage(snapshot.sessions, snapshot.scannedAt, { agent, model, days, project });
-  const summary = summarize(visibleSessions);
+function renderUsage() {
+  const summary = snapshot.summary;
   el('total').textContent = format(summary.tokens);
-  el('session-count').textContent = format(summary.sessions);
-  el('coverage').textContent = t('{known} of {total} sessions with totals',
+  const noHistory = !snapshot.totalSessions;
+  el('session-count').textContent = format(noHistory ? null : summary.sessions);
+  el('coverage').textContent = noHistory ? t('Waiting for the first local record') : t('{known} of {total} sessions with totals',
     { known: format(summary.withTotals), total: format(summary.sessions) });
   el('empty-sessions').textContent = t(filters.some(select => select.value)
     ? 'No sessions match these filters.' : 'No sessions found. Record a Codex, Claude Code, or Hermes session, then refresh.');
-  el('chart-note').textContent = t(model
+  el('chart-note').textContent = t(el('filter-model').value
     ? 'Bars include only usage attributed to the selected model.'
     : 'Each bar shows recorded totals for sessions that started that day.');
-  page = preservePage ? Math.min(page, Math.max(0, Math.ceil(summary.sessions / pageSize) - 1)) : 0;
-  renderChart({ scannedAt: snapshot.scannedAt, sessions: visibleSessions });
+  renderChart(snapshot.trend);
   renderSessions();
   renderComparison();
 }
@@ -269,14 +265,14 @@ function renderQuotas() {
 
 function renderSessions(direction = 0) {
   const { agents } = snapshot;
-  const sessions = visibleSessions;
+  const { sessions, total } = detailPage;
   const agentNames = new Map(agents.map(agent => [agent.id, agent.name]));
   const offset = page * pageSize;
   el('empty-sessions').hidden = sessions.length > 0;
   el('scroll-hint').hidden = sessions.length === 0;
   el('session-table').hidden = sessions.length === 0;
   el('pager').hidden = sessions.length === 0;
-  el('sessions').replaceChildren(...sessions.slice(offset, offset + pageSize).map(session => {
+  el('sessions').replaceChildren(...sessions.map(session => {
     const row = document.createElement('tr');
     const identity = document.createElement('td');
     identity.append(node('strong', agentNames.get(session.agent) ?? session.agent), node('span', session.id.slice(0, 12), 'session-id'));
@@ -291,15 +287,14 @@ function renderSessions(direction = 0) {
     return row;
   }));
   el('page-status').textContent = sessions.length
-    ? t('{start}–{end} of {total}', { start: format(offset + 1), end: format(Math.min(offset + pageSize, sessions.length)), total: format(sessions.length) }) : '';
+    ? t('{start}–{end} of {total}', { start: format(offset + 1), end: format(offset + sessions.length), total: format(total) }) : '';
   el('previous').disabled = page === 0;
-  el('next').disabled = offset + pageSize >= sessions.length;
+  el('next').disabled = offset + pageSize >= total;
   if (direction) animateUpdate(el('sessions'), direction * 8, 200);
 }
 
 function renderComparison() {
-  const kind = el('comparison-type').value;
-  const groups = compareUsage(visibleSessions, kind);
+  const { group: kind, comparison: groups } = snapshot;
   const list = el('comparison');
   if (!groups.length) {
     list.replaceChildren(node('li', t('No comparison data for these filters.'), 'empty'));
@@ -351,12 +346,11 @@ function renderAdvice(result) {
   }));
 }
 
-function render(data, preservePage, alerts) {
+function render(data, alerts) {
   el('demo').hidden = data.mode !== 'demo';
   el('overlap').hidden = !data.possibleOverlap;
-  el('onboarding').hidden = data.mode === 'demo' || data.sessions.length > 0;
-  updateFilters();
-  renderUsage(preservePage);
+  el('onboarding').hidden = data.mode === 'demo' || data.totalSessions > 0;
+  renderUsage();
   renderSources(data.agents, alerts);
   renderQuotas();
   el('dashboard').hidden = false;
@@ -372,20 +366,17 @@ function scheduleRefresh() {
 async function refresh(automatic = false) {
   if (el('refresh').disabled || (automatic && document.hidden)) return;
   clearTimeout(timer);
+  interaction++;
+  selecting = false;
   el('refresh').disabled = true;
+  for (const control of [...filters, el('comparison-type'), el('clear-filters')]) control.disabled = true;
   el('refresh-label').textContent = t('Reading logs…');
   el('error').hidden = true;
   el('scan-status').textContent = t('Reading data…');
   try {
-    const read = async path => {
-      const response = await fetch(path, { cache: 'no-store' });
-      if (!response.ok) throw new Error('Could not read local data');
-      return response.json();
-    };
     const [data, settings, advice, alerts] = await Promise.allSettled(
-      [read('/api/dashboard'), read('/api/settings'), read('/api/recommendation'), read('/api/alerts')]);
+      [readOverview(), read('/api/settings'), read('/api/recommendation'), read('/api/alerts')]);
     if (data.status !== 'fulfilled') throw data.reason;
-    snapshot = data.value;
     preferences = settings.status === 'fulfilled' ? settings.value.providers : {};
     if (settings.status === 'fulfilled') {
       setLanguage(settings.value.preferences?.language);
@@ -393,7 +384,9 @@ async function refresh(automatic = false) {
       refreshSeconds = settings.value.preferences?.refreshSeconds ?? 0;
     }
     el('quota-error').hidden = settings.status === 'fulfilled';
-    render(snapshot, automatic, alerts.status === 'fulfilled' ? alerts.value.alerts : []);
+    const next = await loadSelection(data.value, automatic ? page : 0);
+    saveSelection(next);
+    render(snapshot, alerts.status === 'fulfilled' ? alerts.value.alerts : []);
     renderAdvice(advice);
     el('scan-status').textContent = t(snapshot.mode === 'demo' ? 'Demo generated {at} UTC' : 'Last scanned {at} UTC',
       { at: date(snapshot.scannedAt) });
@@ -404,36 +397,103 @@ async function refresh(automatic = false) {
     el('error').hidden = false;
   } finally {
     el('refresh').disabled = false;
+    for (const control of [...filters, el('comparison-type'), el('clear-filters')]) control.disabled = false;
     el('refresh-label').textContent = t('Refresh data');
     scheduleRefresh();
   }
 }
 
+async function read(path, params) {
+  const response = await fetch(params ? path + '?' + params : path, { cache: 'no-store' });
+  if (!response.ok) throw Object.assign(new Error('Could not read local data'), { status: response.status });
+  return response.json();
+}
+
+function filterParams() {
+  const params = new URLSearchParams();
+  ['agent', 'model', 'days', 'project'].forEach((key, index) => {
+    if (filters[index].value) params.set(key, filters[index].value);
+  });
+  return params;
+}
+
+function readOverview(id, params = filterParams()) {
+  if (id) params.set('snapshot', id);
+  params.set('group', el('comparison-type').value);
+  return read('/api/overview', params);
+}
+
+function readPage(id, page, params = filterParams()) {
+  params.set('snapshot', id);
+  params.set('page', page + 1);
+  params.set('limit', pageSize);
+  return read('/api/sessions', params);
+}
+
+async function loadSelection(overview, target) {
+  const params = filterParams();
+  // A different agent or a refresh may remove previously selected options.
+  if (!overview.filters.models.includes(params.get('model'))) params.delete('model');
+  if (!overview.filters.projects.some(([id]) => id === params.get('project'))) params.delete('project');
+  if (params.toString() !== filterParams().toString()) overview = await readOverview(overview.snapshot, new URLSearchParams(params));
+  const index = Math.min(target, Math.max(0, Math.ceil(overview.summary.sessions / pageSize) - 1));
+  return { overview, details: await readPage(overview.snapshot, index, params) };
+}
+
+function saveSelection({ overview, details }) {
+  snapshot = overview;
+  detailPage = details;
+  page = details.page - 1;
+  updateFilters();
+}
+
+async function changeUsage({ target = 0, direction = 0 } = {}) {
+  if (!snapshot || el('refresh').disabled || (direction && selecting)) return;
+  const request = ++interaction;
+  selecting = true;
+  const id = snapshot.snapshot;
+  el('error').hidden = true;
+  try {
+    if (direction) {
+      const details = await readPage(id, target);
+      if (request !== interaction) return;
+      detailPage = details;
+      page = details.page - 1;
+      renderSessions(direction);
+      if (el('previous').disabled) el('next').focus({ preventScroll: true });
+      if (el('next').disabled) el('previous').focus({ preventScroll: true });
+      return;
+    }
+    const overview = await readOverview(id);
+    if (request !== interaction) return;
+    const next = await loadSelection(overview, target);
+    if (request !== interaction) return;
+    saveSelection(next);
+    renderUsage();
+  } catch (error) {
+    if (request !== interaction) return;
+    if (error.status === 409) return refresh();
+    el('error').textContent = t('Unable to load usage data. Check that the local server is running and try again.')
+      + t(' The dashboard may still show previously loaded data.');
+    el('error').hidden = false;
+  } finally {
+    if (request === interaction) selecting = false;
+  }
+}
+
 el('refresh').addEventListener('click', () => refresh());
 document.addEventListener('visibilitychange', scheduleRefresh);
-el('comparison-type').addEventListener('change', renderComparison);
+el('comparison-type').addEventListener('change', () => changeUsage({ target: page }));
 for (const filter of filters) {
-  filter.addEventListener('change', () => {
-    if (filter.id === 'filter-agent') updateFilters();
-    renderUsage();
-  });
+  filter.addEventListener('change', () => changeUsage());
 }
 el('clear-filters').addEventListener('click', () => {
   filters.forEach(filter => { filter.value = ''; });
-  updateFilters();
-  renderUsage();
+  changeUsage();
 });
 el('quota-provider').addEventListener('change', renderQuotas);
-el('previous').addEventListener('click', () => {
-  page--;
-  renderSessions(-1);
-  if (el('previous').disabled) el('next').focus({ preventScroll: true });
-});
-el('next').addEventListener('click', () => {
-  page++;
-  renderSessions(1);
-  if (el('next').disabled) el('previous').focus({ preventScroll: true });
-});
+el('previous').addEventListener('click', () => changeUsage({ target: page - 1, direction: -1 }));
+el('next').addEventListener('click', () => changeUsage({ target: page + 1, direction: 1 }));
 reducedMotion.addEventListener('change', () => {
   if (reducedMotion.matches) {
     for (const id of ['chart-detail', 'sessions']) {

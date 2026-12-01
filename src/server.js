@@ -5,6 +5,7 @@ import { createCollector } from './monitor.js';
 import { demoDashboard } from './demo.js';
 import { createSettingsStore, providers, SettingsError } from './settings.js';
 import { automationPayload, automationRoutes } from './automation-api.js';
+import { createDashboardApi } from './dashboard-api.js';
 import packageInfo from '../package.json' with { type: 'json' };
 
 const host = '127.0.0.1';
@@ -45,6 +46,7 @@ export function createMonitorServer({ demo = false, collect = createCollector(),
     pending ??= Promise.resolve().then(() => demo ? demoDashboard() : collect()).finally(() => { pending = undefined; });
     return pending;
   };
+  const dashboard = createDashboardApi(scan);
   const server = createServer(async (request, response) => {
     response.setHeader('Cache-Control', 'no-store');
     response.setHeader('X-Content-Type-Options', 'nosniff');
@@ -90,6 +92,10 @@ export function createMonitorServer({ demo = false, collect = createCollector(),
         return json(await scan());
       }
       if (path === '/api/health') return json({ app: 'agent-usage-monitor', status: 'ok', version: packageInfo.version, mode: demo ? 'demo' : 'local' });
+      if (path === '/api/overview' || path === '/api/sessions') {
+        const query = new URLSearchParams(separator < 0 ? '' : request.url.slice(separator + 1));
+        return json(await dashboard(path, query));
+      }
       if (automationRoutes.has(path)) {
         const query = new URLSearchParams(separator < 0 ? '' : request.url.slice(separator + 1));
         return json(await automationPayload(path, query, await scan(), settings));
@@ -109,13 +115,13 @@ export function createMonitorServer({ demo = false, collect = createCollector(),
   return server;
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+export function startMonitor(args = process.argv.slice(2)) {
   const port = Number(process.env.PORT ?? 4177);
   if (!Number.isInteger(port) || port < 1 || port > 65535) {
     console.error('PORT must be an integer between 1 and 65535.');
     process.exitCode = 1;
   } else {
-    const server = createMonitorServer({ demo: process.argv.includes('--demo') });
+    const server = createMonitorServer({ demo: args.includes('--demo') });
     server.on('error', error => {
       console.error('Could not start the local server: ' + error.code);
       process.exitCode = 1;
@@ -123,3 +129,5 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     server.listen(port, host, () => console.log('Agent Usage Monitor: http://' + host + ':' + port));
   }
 }
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) startMonitor();
