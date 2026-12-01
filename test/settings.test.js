@@ -86,3 +86,36 @@ test('stores optional costs, credit expiry and dashboard preferences alongside o
   assert.throws(() => validateProvider({ monthlyCost: 42, currency: 'ZZZ' }), /currency/);
   assert.throws(() => store.updatePreferences({ revision: 3, preferences: { language: 'en', refreshSeconds: 1 } }), /interval/);
 });
+
+test('refuses an oversized settings document without replacing it', async t => {
+  const home = await sandbox(t);
+  const file = join(home, 'settings.json');
+  const large = ' '.repeat(66_000) + '{"version":1,"revision":0,"providers":{}}';
+  await writeFile(file, large);
+  const store = createSettingsStore({ home });
+  await assert.rejects(store.read(), { status: 500 });
+  await assert.rejects(store.update('claude', { revision: 0, provider: manual }), { status: 500 });
+  assert.equal(await readFile(file, 'utf8'), large);
+});
+
+test('serializes a settings revision across separate store instances', async t => {
+  const home = await sandbox(t);
+  const first = createSettingsStore({ home });
+  const second = createSettingsStore({ home });
+  const results = await Promise.allSettled([
+    first.update('codex', { revision: 0, provider: { plan: 'Synthetic First' } }),
+    second.update('claude', { revision: 0, provider: { plan: 'Synthetic Second' } }),
+  ]);
+  assert.equal(results.filter(result => result.status === 'fulfilled').length, 1);
+  assert.equal(results.find(result => result.status === 'rejected').reason.status, 409);
+  const settings = await first.read();
+  assert.equal(settings.revision, 1);
+  assert.equal(Object.keys(settings.providers).length, 1);
+  await second.update('hermes', { revision: settings.revision, provider: { plan: 'Synthetic Retry' } });
+  assert.deepEqual(await readdir(home), ['settings.json']);
+  const heldLock = join(home, '.settings.lock');
+  await writeFile(heldLock, '');
+  await assert.rejects(first.update('codex', { revision: 2, provider: manual }), { status: 409 });
+  assert.equal((await first.read()).revision, 2);
+  assert.equal(await readFile(heldLock, 'utf8'), '');
+});

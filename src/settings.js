@@ -1,9 +1,10 @@
 import { randomUUID } from 'node:crypto';
-import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { mkdir, open, rename, rm, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { count, timestamp } from './adapters/metadata.js';
 import { demoSettings } from './demo.js';
+import { readLocalJson } from './local-json.js';
 
 export const providers = ['codex', 'claude', 'antigravity', 'hermes'];
 const units = ['percent', 'tokens', 'requests', 'credits'];
@@ -103,13 +104,14 @@ export function createSettingsStore({
   demo = false,
 } = {}) {
   const file = join(home, 'settings.json');
+  const lockFile = join(home, '.settings.lock');
   let memory = demo ? demoSettings() : null;
   let queue = Promise.resolve();
 
   async function read() {
     if (demo) return memory;
     try {
-      return validateStored(JSON.parse(await readFile(file, 'utf8')));
+      return validateStored(await readLocalJson(file, { maxBytes: 64 * 1024 }));
     } catch (error) {
       if (error.code === 'ENOENT') return initial();
       throw new SettingsError('Settings could not be read. Check the local settings file.', 500);
@@ -118,25 +120,42 @@ export function createSettingsStore({
 
   function save(revision, change) {
     if (count(revision) === null) throw new SettingsError('Invalid settings revision or provider.');
-    const operation = queue.then(async () => {
+    async function nextState() {
       const previous = await read();
       if (previous.revision !== revision) {
         throw new SettingsError('Settings changed in another tab. Reload before saving again.', 409);
       }
-      const next = { ...previous, ...change(previous), revision: previous.revision + 1 };
+      return { ...previous, ...change(previous), revision: previous.revision + 1 };
+    }
+    const operation = queue.then(async () => {
       if (demo) {
-        memory = next;
-        return next;
+        memory = await nextState();
+        return memory;
       }
       await mkdir(home, { recursive: true, mode: 0o700 });
+      let lock;
+      try {
+        lock = await open(lockFile, 'wx', 0o600);
+      } catch (error) {
+        if (error.code === 'EEXIST') {
+          throw new SettingsError('Settings are locked by another monitor. Wait and retry.', 409);
+        }
+        throw error;
+      }
       const temp = join(home, '.' + randomUUID() + '.tmp');
       try {
+        const next = await nextState();
         await writeFile(temp, JSON.stringify(next, null, 2) + '\n', { mode: 0o600, flag: 'wx' });
         await rename(temp, file);
+        return next;
       } finally {
-        await rm(temp, { force: true });
+        try {
+          await rm(temp, { force: true });
+        } finally {
+          await lock.close();
+          await rm(lockFile, { force: true });
+        }
       }
-      return next;
     });
     queue = operation.catch(() => {});
     return operation;

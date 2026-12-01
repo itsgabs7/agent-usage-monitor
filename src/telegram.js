@@ -1,6 +1,6 @@
-import { lstat, readFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
+import { readLocalJson } from './local-json.js';
 
 const commands = new Map([
   ['status', '/api/agents'], ['usage', '/api/usage'], ['quotas', '/api/quotas'], ['projects', '/api/projects'],
@@ -8,10 +8,7 @@ const commands = new Map([
 
 export async function telegramConfig(home = process.env.AUM_CONFIG_HOME || join(homedir(), '.agent-usage-monitor')) {
   const file = join(home, 'telegram.local.json');
-  const stat = await lstat(file);
-  if (!stat.isFile() || stat.size > 4096 || (process.platform !== 'win32'
-    && ((stat.mode & 0o077) !== 0 || stat.uid !== process.getuid()))) throw new Error('Telegram config requires a private file.');
-  const data = JSON.parse(await readFile(file, 'utf8'));
+  const data = await readLocalJson(file, { maxBytes: 4096, privateFile: true });
   const token = data?.token;
   if (typeof token !== 'string' || !/^\d{5,20}:[A-Za-z0-9_-]{20,100}$/.test(token)
     || !Array.isArray(data.userIds) || !data.userIds.length || data.userIds.length > 16

@@ -202,6 +202,7 @@ const pt = {
   "Settings could not be saved.": "Não foi possível salvar as configurações.",
   "Settings could not be loaded.": "Não foi possível carregar as configurações.",
   "Settings changed in another tab. Reload before saving again.": "As configurações mudaram em outra aba. Recarregue a página antes de salvar.",
+  "Settings are locked by another monitor. Wait and retry.": "Outra instância está salvando as configurações. Aguarde e tente novamente.",
   "Settings could not be read. Check the local settings file.": "Não foi possível ler as configurações. Verifique o arquivo local de configurações.",
   "Enter a plan name of at most 64 characters.": "Informe um nome de plano com até 64 caracteres.",
   "Enter a nonnegative monthly cost.": "Informe um custo mensal igual ou maior que zero.",

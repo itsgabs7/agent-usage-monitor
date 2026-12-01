@@ -18,6 +18,7 @@ auth.json
 .hermes/
 .agent-usage-monitor/
 settings.json
+.settings.lock
 telegram.local.json
 *.zip
 .DS_Store
