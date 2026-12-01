@@ -26,7 +26,7 @@ cd agent-usage-monitor
 npm start
 ```
 
-Open `http://127.0.0.1:4177` in your browser. The app requires no package installation or build. You can also extract the portable ZIP from the [release](https://github.com/itsgabs7/agent-usage-monitor/releases/tag/v0.4.0) and run it from that folder. The archive expects Node.js to be installed.
+Open `http://127.0.0.1:4177` in your browser. The app requires no package installation or build. You can also extract the portable ZIP from the [release](https://github.com/itsgabs7/agent-usage-monitor/releases/tag/v0.4.1) and run it from that folder. The archive expects Node.js to be installed.
 
 Start it in the environment where your agents write their logs, including inside WSL when appropriate. Use **Refresh data** after an agent records a session. Set `PORT` before launching if port 4177 is in use. Press Ctrl+C to stop the server.
 
@@ -76,7 +76,7 @@ Choose a provider under **Provider limits**. The **Recorded snapshot** label ide
 
 In **Settings**, choose a provider and enter an optional plan, billing cycle, subscription renewal date, and monthly cost with an ISO currency code. Cost is shown independently of token consumption. Each provider has separate short-session and weekly quota windows. Enter allowance, balance, reset, and reset credits where known. Enter the credit expiry separately from the quota reset. Tag a window **Manual** for values copied from the provider or **Estimated** for your own estimates. Saving a window overrides its recorded snapshot. Clear its values to restore automatic fallback. Settings accept this device's local time and display dates in UTC on the dashboard.
 
-Settings are stored in `~/.agent-usage-monitor/settings.json`. Set `AUM_CONFIG_HOME` before starting to use a different directory. Run one writable monitor process per settings directory. The app tracks reset credits without spending or redeeming them.
+Settings are stored in `~/.agent-usage-monitor/settings.json`. Set `AUM_CONFIG_HOME` before starting to use a different directory. Closing every monitor process before upgrading avoids concurrent writes from older versions. If a forced stop leaves a settings lock, see [configuration recovery](docs/diagnostics.md#recover-a-settings-save). The app tracks reset credits without spending or redeeming them.
 
 **Dashboard preferences** changes the interface language and configures refresh at 30 seconds, 1 minute, or 5 minutes. Automatic refresh is off by default. It pauses while the tab is hidden.
 

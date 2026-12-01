@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.4.1] — 2026-12-01
+
+- Serialize settings updates across monitor instances and reject conflicting revisions without overwriting a successful save.
+- Bound local settings and Telegram configuration reads and reject nonregular files and direct symbolic links.
+- Warn before leaving the settings page with unsaved provider or dashboard preferences.
+
 ## [0.4.0] — 2026-11-30
 
 - Added incremental, bounded JSONL collection and caching for unchanged Hermes databases.
@@ -38,3 +44,4 @@
 [0.2.0]: https://github.com/itsgabs7/agent-usage-monitor/releases/tag/v0.2.0
 [0.3.0]: https://github.com/itsgabs7/agent-usage-monitor/releases/tag/v0.3.0
 [0.4.0]: https://github.com/itsgabs7/agent-usage-monitor/releases/tag/v0.4.0
+[0.4.1]: https://github.com/itsgabs7/agent-usage-monitor/releases/tag/v0.4.1
