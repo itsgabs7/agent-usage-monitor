@@ -98,5 +98,5 @@ test('health endpoint is independent of adapters and settings', async t => {
   const health = await response.json();
   assert.equal(health.status, 'ok');
   assert.equal(health.mode, 'local');
-  assert.match(health.version, /^\d+\.\d+\.\d+$/);
+  assert.match(health.version, /^\d+\.\d+\.\d+(?:-[\da-z.-]+)?$/i);
 });

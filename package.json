@@ -1,18 +1,20 @@
 {
-  "name": "agent-usage-monitor",
-  "version": "0.4.1",
+  "name": "@itsgabs7/agent-usage-monitor",
+  "version": "0.5.0-beta.0",
   "description": "Open-source, local-first usage monitoring for AI coding agents.",
   "type": "module",
   "license": "MIT",
   "engines": { "node": ">=22" },
+  "bin": { "agent-usage-monitor": "bin/agent-usage-monitor.js" },
   "scripts": {
     "start": "node src/server.js",
     "demo": "node src/server.js --demo",
     "test": "node --test",
     "check": "node scripts/check.js",
     "diagnose": "node scripts/diagnose.js",
+    "benchmark": "node --expose-gc scripts/benchmark.js",
     "telegram": "node scripts/telegram.js"
   },
-  "files": ["src", "public", "scripts", "test", "docs", "start-desktop.cmd", "CODE_OF_CONDUCT.md", "CONTRIBUTING.md", "SECURITY.md", "ROADMAP.md", "CHANGELOG.md"],
+  "files": ["bin", "src", "public", "scripts", "test", "docs", "start-desktop.cmd", "CODE_OF_CONDUCT.md", "CONTRIBUTING.md", "SECURITY.md", "ROADMAP.md", "CHANGELOG.md", "FEDORA-VALIDATION.md"],
   "repository": "https://github.com/itsgabs7/agent-usage-monitor"
 }

@@ -60,6 +60,8 @@ Demo mode uses synthetic sessions, quota snapshots, and subscriptions. Its setti
 - Consumption comparisons by agent, model, and project, plus an interactive 14-day chart grouped by UTC session start date.
 - A provider quota center, manually entered monthly subscription cost and currency, and rules for renewal, capacity, and explicitly dated reset-credit expiry.
 - First-run setup instructions, a responsive dashboard with reduced-motion support, English and Brazilian Portuguese, and configurable automatic refresh while the tab is visible.
+
+On the v0.5.0 development branch, the dashboard fetches aggregate usage and one session page separately. See the [local API reference](docs/api.md), [benchmark report](docs/v0.5.0-technical-report.md), and [Fedora validation guide](FEDORA-VALIDATION.md). The portable ZIP remains the primary distribution channel. The development branch can also be packed and installed locally using the [unpublished CLI instructions](FEDORA-VALIDATION.md#offline-cli-package-lifecycle).
 - Incremental Codex and Claude history reads, cached Hermes database results, cross-source overlap notices, and a redacted integration diagnostic.
 - Configurable quota, reset, credit-expiry, and stale-data alerts, with optional native Windows and Telegram delivery. [Notification setup](docs/notifications.md)
 

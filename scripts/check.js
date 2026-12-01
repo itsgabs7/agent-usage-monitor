@@ -3,7 +3,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 let count = 0;
-for (const folder of ['src', 'public', 'scripts', 'test']) {
+for (const folder of ['bin', 'src', 'public', 'scripts', 'test']) {
   for (const file of readdirSync(folder, { recursive: true }).filter(name => name.endsWith('.js'))) {
     const path = join(folder, file);
     const result = spawnSync(process.execPath, ['--check', path], { stdio: 'inherit' });

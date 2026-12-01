@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased (v0.5.0)
+
+- Load usage aggregates and bounded session pages separately in the dashboard, with snapshot consistency and the original API endpoints still available.
+- Improve first-run prompts and differentiate missing, incompatible, and stale local sources.
+- Add an isolated Antigravity CLI status line prototype for synthetic testing and supervised validation.
+- Add the unpublished npm CLI candidate, reproducible synthetic benchmarks, and a privacy-safe Fedora validation procedure.
+
 ## [0.4.1] — 2026-12-01
 
 - Serialize settings updates across monitor instances and reject conflicting revisions without overwriting a successful save.
