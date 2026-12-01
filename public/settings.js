@@ -13,7 +13,18 @@ const thresholds = { lowPercent: 15, quotaLeadMinutes: 60, creditLeadDays: 7, st
 const queryProvider = new URLSearchParams(location.search).get('provider');
 let settings;
 let current;
-let draft = new Map();
+const draft = new Map();
+let preferencesDirty = false;
+
+function warnUnsaved(event) {
+  event.preventDefault();
+  event.returnValue = true;
+}
+
+function updateNavigationGuard() {
+  if (preferencesDirty || draft.size) window.addEventListener('beforeunload', warnUnsaved);
+  else window.removeEventListener('beforeunload', warnUnsaved);
+}
 
 function localDate(iso) {
   if (!iso) return '';
@@ -90,6 +101,13 @@ form.addEventListener('input', event => {
   if (event.target === selector) return;
   draft.set(current, readForm());
   status.textContent = t('Unsaved changes');
+  updateNavigationGuard();
+});
+
+preferencesForm.addEventListener('input', () => {
+  preferencesDirty = true;
+  preferencesStatus.textContent = t('Unsaved changes');
+  updateNavigationGuard();
 });
 
 async function saveDocument(path, payload) {
@@ -110,6 +128,8 @@ preferencesForm.addEventListener('submit', async event => {
   preferencesStatus.textContent = t('Saving…');
   try {
     settings = await saveDocument('/api/settings/preferences', { revision: settings.revision, preferences });
+    preferencesDirty = false;
+    updateNavigationGuard();
     setLanguage(settings.preferences.language);
     status.textContent = draft.has(current) ? t('Unsaved changes') : '';
     preferencesStatus.textContent = t('Preferences saved');
@@ -134,6 +154,7 @@ form.addEventListener('submit', async event => {
   try {
     settings = await saveDocument('/api/settings/' + provider, payload);
     draft.delete(provider);
+    updateNavigationGuard();
     loadForm(settings.providers[provider]);
     status.textContent = t('Settings saved');
   } catch (failure) {
